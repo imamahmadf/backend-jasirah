@@ -62,6 +62,12 @@ module.exports = {
         kode,
         jenisMitraId,
       } = req.body;
+      const filePath = "mitra";
+      let logo = null;
+      if (req.file) {
+        logo = `/${filePath}/${req.file.filename}`;
+      }
+
       const result = await mitra.create({
         nama,
         alamat,
@@ -69,6 +75,7 @@ module.exports = {
         kontak,
         penanggungJawab,
         kode,
+        logo,
         jenisMitraId: jenisMitraId ? parseInt(jenisMitraId) : null,
         nomorUrut: 0,
         nomorUrutSuratJalan: 0,
@@ -195,6 +202,12 @@ module.exports = {
         return res.status(404).json({ error: "Mitra tidak ditemukan" });
       }
 
+      const filePath = "mitra";
+      let logo = existing.logo;
+      if (req.file) {
+        logo = `/${filePath}/${req.file.filename}`;
+      }
+
       await mitra.update(
         {
           nama,
@@ -203,6 +216,7 @@ module.exports = {
           kontak,
           penanggungJawab,
           kode,
+          logo,
           jenisMitraId: jenisMitraId ? parseInt(jenisMitraId) : null,
         },
         { where: { id } },

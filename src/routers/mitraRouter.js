@@ -5,7 +5,15 @@ const fileUploader = require("../middleware/uploader");
 const routers = express.Router();
 
 routers.get("/get", mitraControllers.getMitra);
-routers.post("/post", mitraControllers.addMitra);
+routers.post(
+  "/post",
+  fileUploader({
+    destinationFolder: "mitra",
+    fileType: "image",
+    prefix: "LOGO-MITRA",
+  }).single("logo"),
+  mitraControllers.addMitra,
+);
 routers.post(
   "/post/transportir",
   fileUploader({
@@ -27,7 +35,15 @@ routers.post(
   ]),
   mitraControllers.addSupir,
 );
-routers.post("/edit/:id", mitraControllers.editMitra);
+routers.post(
+  "/edit/:id",
+  fileUploader({
+    destinationFolder: "mitra",
+    fileType: "image",
+    prefix: "LOGO-MITRA",
+  }).single("logo"),
+  mitraControllers.editMitra,
+);
 routers.post("/delete/:id", mitraControllers.deleteMitra);
 routers.post(
   "/edit/transportir/:id",

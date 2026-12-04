@@ -24,6 +24,7 @@ module.exports = (sequelize, DataTypes) => {
       kontak: DataTypes.STRING,
       penanggungJawab: DataTypes.STRING,
       kode: DataTypes.STRING,
+      logo: DataTypes.STRING,
       nomorUrut: DataTypes.INTEGER,
       nomorUrutSuratJalan: DataTypes.INTEGER,
       nomorUrutKonfirmasi: DataTypes.INTEGER,

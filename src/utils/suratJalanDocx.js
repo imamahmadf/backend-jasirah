@@ -3,8 +3,10 @@ const path = require("path");
 const PizZip = require("pizzip");
 const Docxtemplater = require("docxtemplater");
 const ImageModule = require("docxtemplater-image-module-free");
+const sharp = require("sharp");
 const { generateQrWithLogo } = require("../lib/qrcodeWithLogo");
 const { buildFrontendPathUrl } = require("../lib/frontendBaseUrl");
+const { resolvePublicFilePath } = require("./templateKPBPN");
 
 let sizeOf;
 try {
@@ -12,6 +14,12 @@ try {
 } catch (_) {
   sizeOf = null;
 }
+
+const ukuranLogoMitra = new Map();
+const PNG_KOSONG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X9lNwAAAAASUVORK5CYII=",
+  "base64",
+);
 
 const BULAN = [
   "Januari",
@@ -62,6 +70,56 @@ function base64DataURLToArrayBuffer(dataURL) {
   return Buffer.from(stringBase64, "base64");
 }
 
+async function siapkanLogoMitra(relPath) {
+  const fullPath = resolvePublicFilePath(relPath);
+  if (!fullPath || !fs.existsSync(fullPath)) return null;
+
+  try {
+    const png = await sharp(fullPath)
+      .rotate()
+      .resize({
+        width: 240,
+        height: 240,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .png()
+      .toBuffer();
+    const meta = await sharp(png).metadata();
+    const maxWidth = 90;
+    const maxHeight = 90;
+    const width = meta.width || maxWidth;
+    const height = meta.height || maxHeight;
+    const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    ukuranLogoMitra.set(dataUrl, [
+      Math.max(24, Math.round(width * ratio)),
+      Math.max(24, Math.round(height * ratio)),
+    ]);
+    return dataUrl;
+  } catch (err) {
+    console.error("Gagal menyiapkan logo mitra:", err.message);
+    return null;
+  }
+}
+
+function pastikanPlaceholderLogoMitra(zip, punyaLogo) {
+  const documentFile = zip.file("word/document.xml");
+  if (!documentFile) return;
+
+  let xml = documentFile.asText();
+  const sudahAdaPlaceholder = xml.includes("{%logoMitra}");
+
+  if (!sudahAdaPlaceholder) {
+    xml = xml.replace(
+      /<w:t(\s[^>]*)?>logo<\/w:t>/g,
+      punyaLogo ? "<w:t$1>{%logoMitra}</w:t>" : "<w:t$1></w:t>",
+    );
+  }
+
+  zip.file("word/document.xml", xml);
+}
+
 function createImageModule() {
   const imageOpts = {
     getImage(tagValue) {
@@ -69,9 +127,19 @@ function createImageModule() {
       if (typeof tagValue === "string" && tagValue.startsWith("data:image/")) {
         return base64DataURLToArrayBuffer(tagValue);
       }
-      return tagValue;
+      return PNG_KOSONG;
     },
     getSize(img, tagValue, tagName) {
+      if (tagName === "logoMitra") {
+        if (
+          typeof tagValue === "string" &&
+          tagValue.startsWith("data:image/")
+        ) {
+          return ukuranLogoMitra.get(tagValue) || [90, 90];
+        }
+        return [1, 1];
+      }
+
       if (tagName === "foto") {
         try {
           const pageWidthPx = 600;
@@ -170,8 +238,14 @@ async function buildSuratJalanDocxFromRecord(
     logoScale: 0.3,
   });
 
+  ukuranLogoMitra.clear();
+  const logoMitra = await siapkanLogoMitra(record.mitra?.logo);
+  const logoKosongDataUrl = `data:image/png;base64,${PNG_KOSONG.toString("base64")}`;
+  ukuranLogoMitra.set(logoKosongDataUrl, [1, 1]);
+
   const content = fs.readFileSync(templatePath, "binary");
   const zip = new PizZip(content);
+  pastikanPlaceholderLogoMitra(zip, Boolean(logoMitra));
   const imageModule = createImageModule();
   const doc = new Docxtemplater(zip, {
     paragraphLoop: true,
@@ -182,6 +256,7 @@ async function buildSuratJalanDocxFromRecord(
   doc.render({
     ...buildSuratJalanRenderData(record),
     qrCode: qrDataUrl,
+    logoMitra: logoMitra || logoKosongDataUrl,
   });
 
   return doc.getZip().generate({ type: "nodebuffer" });
