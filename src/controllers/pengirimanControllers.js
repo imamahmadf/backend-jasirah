@@ -147,6 +147,7 @@ const simpanDimensiTransportirKosong = async (
   transportirData,
   panjangInput,
   lebarInput,
+  transaction,
 ) => {
   if (!transportirData) return;
   const updateDimensi = {};
@@ -178,7 +179,7 @@ const simpanDimensiTransportirKosong = async (
       3,
     );
   }
-  await transportirData.update(updateDimensi);
+  await transportirData.update(updateDimensi, { transaction });
 };
 
 const calcVolumeDrum = (tinggiCm, panjangCm, lebarCm) => {
@@ -283,7 +284,7 @@ const nomorUrutDariSuratJalan = (nomorSuratJalan) => {
   };
 };
 
-const assignNomorBeritaAcara = async (konfirmasiRow) => {
+const assignNomorBeritaAcara = async (konfirmasiRow, transaction) => {
   if (konfirmasiRow?.nomor) return konfirmasiRow.nomor;
 
   const suratJalanId =
@@ -292,7 +293,7 @@ const assignNomorBeritaAcara = async (konfirmasiRow) => {
     throw new Error("Surat jalan konfirmasi penerimaan tidak ditemukan");
   }
 
-  return sequelize.transaction(async (transaction) => {
+  const assignNomor = async (transaction) => {
     const locked = await konfirmasiPenerimaan.findByPk(konfirmasiRow.id, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -341,7 +342,9 @@ const assignNomorBeritaAcara = async (konfirmasiRow) => {
     await locked.update({ nomor }, { transaction });
     konfirmasiRow.nomor = nomor;
     return nomor;
-  });
+  };
+
+  return transaction ? assignNomor(transaction) : sequelize.transaction(assignNomor);
 };
 
 module.exports = {
@@ -1387,16 +1390,6 @@ module.exports = {
   },
 
   editKonfirmasiPenerimaan: async (req, res) => {
-    if (
-      rejectPetugasKeamanan(
-        req,
-        res,
-        "Petugas Keamanan hanya dapat melakukan konfirmasi kedatangan",
-      )
-    ) {
-      return;
-    }
-
     const id = parseInt(req.params.id, 10);
     const {
       tanggal,
@@ -1415,73 +1408,110 @@ module.exports = {
       tahap,
     } = req.body;
     const tahapKonfirmasi = String(tahap || "").toLowerCase();
-    const isBongkar = tahapKonfirmasi === "bongkar";
-    const isVolume = tahapKonfirmasi === "volume";
+    const isGabungan = tahapKonfirmasi === "volume-bongkar";
+    const isBongkar = isGabungan || tahapKonfirmasi === "bongkar";
     const isEditVolume = tahapKonfirmasi === "edit-volume";
+    const isVolume = isGabungan || tahapKonfirmasi === "volume";
+    const fotoBaru = buildKonfirmasiFotoPath(
+      getUploadedKonfirmasiFile(req, "foto"),
+    );
+    const fotoLabBaru = buildKonfirmasiFotoPath(
+      getUploadedKonfirmasiFile(req, "fotoLab"),
+    );
+    let transaction;
+    let tersimpan = false;
 
-    if (!id) {
-      return res
-        .status(400)
-        .json({ error: "ID konfirmasi penerimaan tidak valid" });
-    }
+    try {
+      if (
+        rejectPetugasKeamanan(
+          req,
+          res,
+          "Petugas Keamanan hanya dapat melakukan konfirmasi kedatangan",
+        )
+      ) {
+        return;
+      }
 
-    const apiValue = parseDecimalBody(api);
-    const bsnwValue = parseDecimalBody(BSNW);
-    const sgValue = parseDecimalBody(SG);
-    const volumeAirValue = parseDecimalBody(volumeAir);
-    const volumeAkhirValue = parseDecimalBody(volumeAkhir);
-    const parsedVolume = parseDecimalBody(volume);
-    const volumeValue =
-      parsedVolume === null ? null : roundVolumeNumber(parsedVolume, 3);
-    const tinggiCairanValue = parseDecimalBody(tinggiCairan);
-    const parsedPegawaiId = pegawaiId ? parseInt(pegawaiId, 10) : null;
+      if (!id) {
+        return res
+          .status(400)
+          .json({ error: "ID konfirmasi penerimaan tidak valid" });
+      }
 
-    if (isVolume || isEditVolume) {
-      const tinggiBelumDiisi =
-        isVolume && (tinggiCairanValue === null || tinggiCairanValue <= 0);
-      const airTidakValid =
-        volumeAirValue !== null && volumeAirValue < 0;
-      const editBelumLengkap =
-        isEditVolume &&
-        (volumeValue === null ||
+      const apiValue = parseDecimalBody(api);
+      const bsnwValue = parseDecimalBody(BSNW);
+      const sgValue = parseDecimalBody(SG);
+      const volumeAirValue = parseDecimalBody(volumeAir);
+      const volumeAkhirValue = parseDecimalBody(volumeAkhir);
+      const parsedVolume = parseDecimalBody(volume);
+      const volumeValue =
+        parsedVolume === null ? null : roundVolumeNumber(parsedVolume, 3);
+      const tinggiCairanValue = parseDecimalBody(tinggiCairan);
+      const parsedPegawaiId = pegawaiId ? parseInt(pegawaiId, 10) : null;
+
+      if (isGabungan && volumeAirValue === null) {
+        return res.status(400).json({ error: "Volume air wajib diisi" });
+      }
+
+      if (isVolume || isEditVolume) {
+        const tinggiBelumDiisi =
+          isVolume && (tinggiCairanValue === null || tinggiCairanValue <= 0);
+        const airTidakValid =
+          volumeAirValue !== null && volumeAirValue < 0;
+        const editBelumLengkap =
+          isEditVolume &&
+          (volumeValue === null ||
+            volumeValue <= 0 ||
+            volumeAirValue === null ||
+            !String(nomor ?? "").trim());
+        if (tinggiBelumDiisi || airTidakValid || editBelumLengkap) {
+          return res.status(400).json({
+            error: isEditVolume
+              ? "Nomor konfirmasi, volume, dan volume air wajib diisi"
+              : tinggiBelumDiisi
+                ? "Tinggi cairan wajib diisi"
+                : "Volume air tidak valid",
+          });
+        }
+      }
+
+      if (isBongkar) {
+        if (
+          !tanggal ||
+          (isGabungan && Number.isNaN(new Date(tanggal).getTime())) ||
+          apiValue === null ||
+          bsnwValue === null ||
+          sgValue === null
+        ) {
+          return res.status(400).json({ error: "Semua field wajib diisi" });
+        }
+      } else if (
+        !isVolume &&
+        !isEditVolume &&
+        (!tanggal ||
+          volumeValue === null ||
           volumeValue <= 0 ||
           volumeAirValue === null ||
-          !String(nomor ?? "").trim());
-      if (tinggiBelumDiisi || airTidakValid || editBelumLengkap) {
-        return res.status(400).json({
-          error: isEditVolume
-            ? "Nomor konfirmasi, volume, dan volume air wajib diisi"
-            : tinggiBelumDiisi
-              ? "Tinggi cairan wajib diisi"
-              : "Volume air tidak valid",
-        });
-      }
-    } else if (isBongkar) {
-      if (
-        !tanggal ||
-        apiValue === null ||
-        bsnwValue === null ||
-        sgValue === null
+          volumeAirValue < 0 ||
+          apiValue === null ||
+          bsnwValue === null ||
+          sgValue === null ||
+          !String(nomor ?? "").trim())
       ) {
         return res.status(400).json({ error: "Semua field wajib diisi" });
       }
-    } else if (
-      !tanggal ||
-      volumeValue === null ||
-      volumeValue <= 0 ||
-      volumeAirValue === null ||
-      volumeAirValue < 0 ||
-      apiValue === null ||
-      bsnwValue === null ||
-      sgValue === null ||
-      !String(nomor ?? "").trim()
-    ) {
-      return res.status(400).json({ error: "Semua field wajib diisi" });
-    }
 
-    try {
+      if (isGabungan) {
+        transaction = await sequelize.transaction();
+        // Lock the confirmation before reading the current surat jalan status.
+        await konfirmasiPenerimaan.findByPk(id, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+      }
       const existing = await konfirmasiPenerimaan.findByPk(id, {
         include: [{ model: suratJalan, include: [{ model: transportir }] }],
+        transaction,
       });
 
       if (!existing) {
@@ -1520,7 +1550,7 @@ module.exports = {
         });
       }
 
-      if (isBongkar && statusId !== 6) {
+      if (isBongkar && !isGabungan && statusId !== 6) {
         return res.status(400).json({
           error:
             "Konfirmasi bongkar hanya dapat dilakukan setelah konfirmasi volume",
@@ -1530,16 +1560,13 @@ module.exports = {
       let foto = existing.foto;
       let fotoLab = existing.fotoLab;
       if (!isEditVolume) {
-        const uploadedFoto = getUploadedKonfirmasiFile(req, "foto");
-        const uploadedFotoLab = getUploadedKonfirmasiFile(req, "fotoLab");
-
-        if (uploadedFoto) {
-          deleteKonfirmasiFoto(existing.foto);
-          foto = buildKonfirmasiFotoPath(uploadedFoto);
+        if (fotoBaru) {
+          if (!isGabungan) deleteKonfirmasiFoto(existing.foto);
+          foto = fotoBaru;
         }
-        if (uploadedFotoLab) {
-          deleteKonfirmasiFoto(existing.fotoLab);
-          fotoLab = buildKonfirmasiFotoPath(uploadedFotoLab);
+        if (fotoLabBaru) {
+          if (!isGabungan) deleteKonfirmasiFoto(existing.fotoLab);
+          fotoLab = fotoLabBaru;
         }
       }
 
@@ -1551,6 +1578,7 @@ module.exports = {
           existing.suratJalan?.transportir,
           panjangTransportir,
           lebarTransportir,
+          transaction,
         );
         if (volumeValue !== null && volumeValue > 0) {
           volumeDrum = volumeValue;
@@ -1569,6 +1597,7 @@ module.exports = {
         }
         const drumSatuan = await satuanVolume.findOne({
           where: { satuan: "Drum" },
+          transaction,
         });
         if (!drumSatuan) {
           return res.status(400).json({
@@ -1579,7 +1608,11 @@ module.exports = {
       }
 
       const volumeAirTerisi = volumeAirValue !== null;
-      if (!isBongkar && volumeAirTerisi && volumeAirValue > volumeDrum) {
+      if (
+        (!isBongkar || isGabungan) &&
+        volumeAirTerisi &&
+        volumeAirValue > volumeDrum
+      ) {
         return res.status(400).json({
           error: "Volume air tidak boleh lebih besar dari volume",
         });
@@ -1592,7 +1625,7 @@ module.exports = {
       const volumeFields = {
         volume: volumeDrum,
         volumeAir: volumeAirTerisi ? volumeAirValue : null,
-        volumeAkhir: isBongkar ? volumeAkhirValue : volumeAkhirSimpan,
+        volumeAkhir: isBongkar && !isGabungan ? volumeAkhirValue : volumeAkhirSimpan,
         satuanVolumeId,
       };
 
@@ -1614,7 +1647,7 @@ module.exports = {
       let updatePayload;
       const volumeLengkap = isVolume && volumeAirValue !== null;
 
-      if (isVolume) {
+      if (isVolume && !isGabungan) {
         updatePayload = {
           ...volumeFields,
           tinggiCairan: tinggiCairanValue,
@@ -1626,6 +1659,9 @@ module.exports = {
         };
       } else if (isBongkar) {
         updatePayload = {
+          ...(isGabungan
+            ? { ...volumeFields, tinggiCairan: tinggiCairanValue }
+            : {}),
           tanggal: new Date(tanggal),
           catatan: catatan || null,
           api: apiValue,
@@ -1656,9 +1692,13 @@ module.exports = {
         };
       }
 
-      await existing.update(updatePayload);
+      const fotoLama = existing.foto;
+      const fotoLabLama = existing.fotoLab;
+      await existing.update(updatePayload, { transaction });
 
-      if (volumeLengkap) {
+      if (isGabungan) {
+        await assignNomorBeritaAcara(existing, transaction);
+      } else if (volumeLengkap) {
         try {
           await assignNomorBeritaAcara(existing);
         } catch (nomorErr) {
@@ -1667,10 +1707,28 @@ module.exports = {
       }
 
       if (existing.suratJalanId && (volumeLengkap || isBongkar)) {
-        await suratJalan.update(
-          { statusSuratJalanId: volumeLengkap ? 6 : 5 },
-          { where: { id: existing.suratJalanId } },
+        const [jumlahDiubah] = await suratJalan.update(
+          { statusSuratJalanId: isBongkar ? 5 : 6 },
+          {
+            where: {
+              id: existing.suratJalanId,
+              ...(isGabungan ? { statusSuratJalanId: 3 } : {}),
+            },
+            transaction,
+          },
         );
+        if (isGabungan && jumlahDiubah !== 1) {
+          return res
+            .status(409)
+            .json({ error: "Status surat jalan sudah berubah" });
+        }
+      }
+
+      if (isGabungan) {
+        await transaction.commit();
+        tersimpan = true;
+        if (fotoBaru) deleteKonfirmasiFoto(fotoLama);
+        if (fotoLabBaru) deleteKonfirmasiFoto(fotoLabLama);
       }
 
       try {
@@ -1720,6 +1778,18 @@ module.exports = {
     } catch (err) {
       console.log(err);
       return res.status(500).json({ error: err.message });
+    } finally {
+      if (isGabungan && !tersimpan) {
+        if (transaction && !transaction.finished) {
+          try {
+            await transaction.rollback();
+          } catch (rollbackErr) {
+            console.error("Gagal membatalkan konfirmasi:", rollbackErr);
+          }
+        }
+        deleteKonfirmasiFoto(fotoBaru);
+        deleteKonfirmasiFoto(fotoLabBaru);
+      }
     }
   },
 
