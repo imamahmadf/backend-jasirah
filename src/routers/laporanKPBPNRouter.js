@@ -81,5 +81,10 @@ routers.get(
   ...allowProduksiSumur,
   laporanKPBPNControllers.getLaporanProduksiSumur,
 );
+routers.get(
+  "/perubahan-volume-bak3s",
+  ...allowAdminOperasional,
+  laporanKPBPNControllers.getLaporanPerubahanVolumeBak3s,
+);
 
 module.exports = routers;

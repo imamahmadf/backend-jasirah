@@ -153,6 +153,109 @@ const convertVolumeToBarrel = (volume, satuanName) => {
   return value;
 };
 
+const sumBarrels = (values) => {
+  const nums = (values || []).filter((value) => value !== null && value !== undefined);
+  if (!nums.length) return null;
+  return roundVolume(nums.reduce((total, value) => total + value, 0));
+};
+
+const selisihBarrel = (current, previous) => {
+  if (current === null || previous === null) return null;
+  return roundVolume(current - previous);
+};
+
+const persenPerubahan = (current, previous) => {
+  if (current === null || previous === null || !previous) return null;
+  return roundVolume(((current - previous) / previous) * 100, 2);
+};
+
+const mapPerubahanVolumeBak3s = (plain) => {
+  const ba = plain.BABongkar || {};
+  const pengisianList = ba.pengisianTankis || [];
+  const tankiDetails = ba.BABongkarTankis || [];
+  const suratJalanMap = new Map();
+  const konfirmasiMap = new Map();
+  const grossList = [];
+  const airList = [];
+  const nomorSJ = [];
+  const nomorBAST = [];
+  const mitraNama = [];
+  const tankiKode = [];
+
+  tankiDetails.forEach((detail) => {
+    if (detail.tanki?.kode) tankiKode.push(detail.tanki.kode);
+  });
+
+  pengisianList.forEach((pt) => {
+    if (pt.tanki?.kode) tankiKode.push(pt.tanki.kode);
+    if (pt.nomorSurat) nomorBAST.push(pt.nomorSurat);
+    const satuan = pt.satuanVolume?.satuan || "Barrel";
+    grossList.push(convertVolumeToBarrel(pt.gross, satuan));
+    airList.push(convertVolumeToBarrel(pt.kandunganAir, satuan));
+
+    (pt.konfirmasiPenerimaans || []).forEach((kp) => {
+      const sj = kp.suratJalan;
+      if (sj?.id && !suratJalanMap.has(sj.id)) {
+        suratJalanMap.set(
+          sj.id,
+          convertVolumeToBarrel(sj.volume, sj.satuanVolume?.satuan || "Barrel"),
+        );
+        if (sj.nomor) nomorSJ.push(sj.nomor);
+        if (sj.mitra?.nama) mitraNama.push(sj.mitra.nama);
+      }
+      if (kp?.id && !konfirmasiMap.has(kp.id)) {
+        const satuanKonfirmasi =
+          kp.satuanVolume?.satuan || sj?.satuanVolume?.satuan || "Drum";
+        konfirmasiMap.set(
+          kp.id,
+          convertVolumeToBarrel(kp.volume, satuanKonfirmasi),
+        );
+      }
+    });
+  });
+
+  const volumeSuratJalan = sumBarrels(Array.from(suratJalanMap.values()));
+  const volumeKonfirmasi = sumBarrels(Array.from(konfirmasiMap.values()));
+  const volumeGross = sumBarrels(grossList);
+  const volumeAir = sumBarrels(airList);
+  const volumeNett =
+    volumeGross === null ? null : roundVolume(volumeGross - (volumeAir || 0));
+  const volumeBak3s = roundVolume(toNumber(plain.produksi));
+  const acuanGross =
+    volumeKonfirmasi !== null ? volumeKonfirmasi : volumeSuratJalan;
+
+  return {
+    id: plain.id,
+    baBongkarId: plain.BABongkarId,
+    tanggal: plain.tanggal || ba.tanggal || null,
+    tanki: uniqueJoin(tankiKode),
+    mitra: uniqueJoin(mitraNama),
+    nomorBAST: uniqueJoin(nomorBAST),
+    nomorSuratJalan: uniqueJoin(nomorSJ),
+    jumlahSuratJalan: suratJalanMap.size,
+    jumlahKonfirmasi: konfirmasiMap.size,
+    jumlahPengisian: pengisianList.length,
+    volumeSuratJalan,
+    volumeKonfirmasi,
+    volumeGross,
+    volumeAir,
+    volumeNett,
+    volumeBak3s,
+    selisihKonfirmasi: selisihBarrel(volumeKonfirmasi, volumeSuratJalan),
+    persenKonfirmasi: persenPerubahan(volumeKonfirmasi, volumeSuratJalan),
+    selisihGross: selisihBarrel(volumeGross, acuanGross),
+    persenGross: persenPerubahan(volumeGross, acuanGross),
+    acuanGross: volumeKonfirmasi !== null ? "konfirmasi" : "suratJalan",
+    selisihNett: selisihBarrel(volumeNett, volumeGross),
+    persenNett: persenPerubahan(volumeNett, volumeGross),
+    selisihBak3s: selisihBarrel(volumeBak3s, volumeNett),
+    persenBak3s: persenPerubahan(volumeBak3s, volumeNett),
+    selisihSjBak3s: selisihBarrel(volumeBak3s, volumeSuratJalan),
+    persenSjBak3s: persenPerubahan(volumeBak3s, volumeSuratJalan),
+    pembuat: plain.userKPBPN?.nama || null,
+  };
+};
+
 const uniqueNumbers = (values) => {
   const seen = new Set();
   const result = [];
@@ -1007,6 +1110,94 @@ module.exports = {
         page,
         limit,
         totalRows: combined.length,
+        scoped: scope.scoped,
+      });
+    } catch (err) {
+      return handleError(res, err);
+    }
+  },
+
+  getLaporanPerubahanVolumeBak3s: async (req, res) => {
+    const { page, limit, offset } = paginateQuery(req);
+    const { startDate, endDate, search } = req.query;
+
+    try {
+      const scope = await resolveScope(req);
+      if (!scope.userId) {
+        return res.status(401).json({ error: "Pengguna tidak dikenali" });
+      }
+
+      const where = {};
+      applyTanggalFilter(where, startDate, endDate);
+      if (!scope.isAdmin) where.userKPBPNId = scope.userId;
+
+      const rows = await BAK3S.findAll({
+        where,
+        include: [
+          includeUser(),
+          {
+            model: BABongkar,
+            include: [
+              {
+                model: BABongkarTanki,
+                include: [{ model: tanki, attributes: ["id", "kode"] }],
+              },
+              {
+                model: pengisianTanki,
+                include: [
+                  { model: tanki, attributes: ["id", "kode"] },
+                  { model: satuanVolume, attributes: ["id", "satuan"] },
+                  {
+                    model: konfirmasiPenerimaan,
+                    through: { attributes: [] },
+                    include: [
+                      { model: satuanVolume, attributes: ["id", "satuan"] },
+                      {
+                        model: suratJalan,
+                        attributes: ["id", "nomor", "volume", "satuanVolumeId"],
+                        include: [
+                          { model: mitra, attributes: ["id", "nama"] },
+                          { model: satuanVolume, attributes: ["id", "satuan"] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        order: [
+          ["tanggal", "DESC"],
+          ["id", "DESC"],
+        ],
+      });
+
+      let result = rows.map((row) => mapPerubahanVolumeBak3s(row.get({ plain: true })));
+
+      if (search?.trim()) {
+        const term = String(search).trim().toLowerCase();
+        result = result.filter((item) =>
+          [
+            item.id,
+            item.baBongkarId,
+            item.tanki,
+            item.mitra,
+            item.nomorBAST,
+            item.nomorSuratJalan,
+          ].some((value) =>
+            String(value || "")
+              .toLowerCase()
+              .includes(term),
+          ),
+        );
+      }
+
+      return jsonList(res, {
+        result: result.slice(offset, offset + limit),
+        page,
+        limit,
+        totalRows: result.length,
         scoped: scope.scoped,
       });
     } catch (err) {
