@@ -563,7 +563,7 @@ const bak3sPengisianInclude = [
 const bak3sDetailPengisianInclude = [
   {
     model: tanki,
-    attributes: ["id", "kode", "kapasitas", "satuanVolumeId"],
+    attributes: ["id", "kode", "kapasitas", "satuanVolumeId", "factorTank"],
     include: [{ model: satuanVolume }],
   },
   { model: satuanVolume },
@@ -1687,7 +1687,9 @@ module.exports = {
               getUserKPBPNInclude(),
               {
                 model: BABongkarTanki,
-                include: [{ model: tanki, attributes: ["id", "kode"] }],
+                include: [
+                  { model: tanki, attributes: ["id", "kode", "factorTank"] },
+                ],
               },
               {
                 model: ujiLabK3S,
