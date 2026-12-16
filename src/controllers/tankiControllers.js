@@ -421,14 +421,8 @@ const buildBABongkarWhere = async ({ startDate, endDate, tangkiId, baId }) => {
 };
 
 const parseUkuranBA = (ukuranCairan, ukuranAir) => {
-  const parsedUkuranCairan =
-    ukuranCairan !== null && ukuranCairan !== undefined && ukuranCairan !== ""
-      ? parseInt(ukuranCairan, 10)
-      : null;
-  const parsedUkuranAir =
-    ukuranAir !== null && ukuranAir !== undefined && ukuranAir !== ""
-      ? parseInt(ukuranAir, 10)
-      : null;
+  const parsedUkuranCairan = parseDecimalInput(ukuranCairan);
+  const parsedUkuranAir = parseDecimalInput(ukuranAir);
   const uMin =
     parsedUkuranCairan !== null &&
     parsedUkuranAir !== null &&

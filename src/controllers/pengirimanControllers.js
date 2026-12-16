@@ -1211,6 +1211,8 @@ module.exports = {
     const include = [
       getUserKPBPNInclude("userPK"),
       getUserKPBPNInclude("userLab"),
+      getUserKPBPNInclude("userGouger"),
+      getUserKPBPNInclude("userOperator"),
       { model: satuanVolume, attributes: ["id", "satuan"] },
       {
         model: suratJalan,
@@ -1406,6 +1408,8 @@ module.exports = {
       SG,
       nomor,
       tahap,
+      userGougerId,
+      userOperatorId,
     } = req.body;
     const tahapKonfirmasi = String(tahap || "").toLowerCase();
     const isGabungan = tahapKonfirmasi === "volume-bongkar";
@@ -1448,6 +1452,30 @@ module.exports = {
         parsedVolume === null ? null : roundVolumeNumber(parsedVolume, 3);
       const tinggiCairanValue = parseDecimalBody(tinggiCairan);
       const parsedPegawaiId = pegawaiId ? parseInt(pegawaiId, 10) : null;
+      const parseOptionalUserId = (value) => {
+        if (value === undefined) return undefined;
+        if (value === null || value === "") return null;
+        const parsed = Number(value);
+        return Number.isInteger(parsed) && parsed > 0 ? parsed : NaN;
+      };
+      const parsedUserGougerId = parseOptionalUserId(userGougerId);
+      const parsedUserOperatorId = parseOptionalUserId(userOperatorId);
+
+      if (
+        Number.isNaN(parsedUserGougerId) ||
+        Number.isNaN(parsedUserOperatorId)
+      ) {
+        return res.status(400).json({ error: "ID petugas tidak valid" });
+      }
+
+      const userPetugasFields = {
+        ...(parsedUserGougerId !== undefined
+          ? { userGougerId: parsedUserGougerId }
+          : {}),
+        ...(parsedUserOperatorId !== undefined
+          ? { userOperatorId: parsedUserOperatorId }
+          : {}),
+      };
 
       if (isGabungan && volumeAirValue === null) {
         return res.status(400).json({ error: "Volume air wajib diisi" });
@@ -1651,17 +1679,20 @@ module.exports = {
         updatePayload = {
           ...volumeFields,
           tinggiCairan: tinggiCairanValue,
+          ...userPetugasFields,
         };
       } else if (isEditVolume) {
         updatePayload = {
           nomor: nomorBaru,
           ...volumeFields,
+          ...userPetugasFields,
         };
       } else if (isBongkar) {
         updatePayload = {
           ...(isGabungan
             ? { ...volumeFields, tinggiCairan: tinggiCairanValue }
             : {}),
+          ...userPetugasFields,
           tanggal: new Date(tanggal),
           catatan: catatan || null,
           api: apiValue,
@@ -1674,6 +1705,7 @@ module.exports = {
         };
       } else {
         updatePayload = {
+          ...userPetugasFields,
           nomor: nomorBaru,
           tanggal: new Date(tanggal),
           ...volumeFields,

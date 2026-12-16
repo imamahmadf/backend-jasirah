@@ -24,6 +24,14 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "konfirmasiPenerimaanId",
         otherKey: "pengisianTankiId",
       });
+      this.belongsTo(models.userKPBPN, {
+        foreignKey: "userGougerId",
+        as: "userGouger",
+      });
+      this.belongsTo(models.userKPBPN, {
+        foreignKey: "userOperatorId",
+        as: "userOperator",
+      });
     }
   }
   konfirmasiPenerimaan.init(
@@ -46,6 +54,8 @@ module.exports = (sequelize, DataTypes) => {
       fotoLab: DataTypes.STRING,
       userPKId: DataTypes.INTEGER,
       userLabId: DataTypes.INTEGER,
+      userGougerId: DataTypes.INTEGER,
+      userOperatorId: DataTypes.INTEGER,
     },
     {
       sequelize,

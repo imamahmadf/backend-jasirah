@@ -23,8 +23,8 @@ module.exports = (sequelize, DataTypes) => {
   BABongkar.init(
     {
       tanggal: DataTypes.DATE,
-      ukuranCairan: DataTypes.INTEGER,
-      ukuranAir: DataTypes.INTEGER,
+      ukuranCairan: DataTypes.DECIMAL(10, 3),
+      ukuranAir: DataTypes.DECIMAL(10, 3),
       userKPBPNId: DataTypes.INTEGER,
     },
     {

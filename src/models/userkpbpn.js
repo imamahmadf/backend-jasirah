@@ -30,6 +30,14 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "menyetujuiId",
         as: "pengajuanDisetujui",
       });
+      this.hasMany(models.konfirmasiPenerimaan, {
+        foreignKey: "userGougerId",
+        as: "konfirmasiPenerimaanGouger",
+      });
+      this.hasMany(models.konfirmasiPenerimaan, {
+        foreignKey: "userOperatorId",
+        as: "konfirmasiPenerimaanOperator",
+      });
     }
   }
   userKPBPN.init(
