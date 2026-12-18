@@ -35,6 +35,15 @@ const konfirmasiFotoUploader = fileUploader({
   { name: "foto", maxCount: 1 },
   { name: "fotoLab", maxCount: 1 },
 ]);
+const ujiLabMobilFotoUploader = fileUploader({
+  destinationFolder: "konfirmasi-penerimaan",
+  fileType: "image",
+  prefix: "FOTO-UJI-LAB-MOBIL",
+}).fields([
+  { name: "fotoAtas", maxCount: 1 },
+  { name: "fotoTengah", maxCount: 1 },
+  { name: "fotoBawah", maxCount: 1 },
+]);
 
 routers.post(
   "/post/konfirmasi",
@@ -45,6 +54,11 @@ routers.post(
   "/edit/konfirmasi/:id",
   konfirmasiFotoUploader,
   pengirimanControllers.editKonfirmasiPenerimaan,
+);
+routers.post(
+  "/post/konfirmasi-kualitas/:id",
+  ujiLabMobilFotoUploader,
+  pengirimanControllers.saveKonfirmasiKualitas,
 );
 routers.post(
   "/delete/konfirmasi/:id",

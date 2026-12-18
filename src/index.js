@@ -68,6 +68,7 @@ const {
   laporanKPBPNRouter,
   asetRouter,
   pengajuanBarjasKpbpnRouter,
+  HRDtesRouter,
 } = require("./routers");
 
 const PORT = process.env.PORT || 8000;
@@ -233,6 +234,7 @@ app.use("/api/template-kpbpn", templateKPBPNRouter);
 app.use("/api/stock-opname", stockOpnameTankiRouter);
 app.use("/api/nomor-surat-kpbpn", nomorSuratKPBPNRouter);
 app.use("/api/laporan-kpbpn", laporanKPBPNRouter);
+app.use("/api/HRDtes", HRDtesRouter);
 app.get("/api", (req, res) => {
   res.send(`Hello, this is my API`);
 });

@@ -55,6 +55,8 @@ const laporanKPBPNControllers = require("./laporanKPBPNControllers");
 const asetControllers = require("./asetControllers");
 const pengajuanBarjasKpbpnControllers = require("./pengajuanBarjasKpbpnControllers");
 const barangJasaKpbpnControllers = require("./barangJasaKpbpnControllers");
+
+const HRDtesControllers = require("./HRDtesControllers");
 module.exports = {
   perjalananControllers,
   pegawaiControllers,
@@ -112,4 +114,5 @@ module.exports = {
   asetControllers,
   pengajuanBarjasKpbpnControllers,
   barangJasaKpbpnControllers,
+  HRDtesControllers,
 };

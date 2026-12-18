@@ -9,6 +9,10 @@ module.exports = (sequelize, DataTypes) => {
      */
     static associate(models) {
       this.belongsTo(models.suratJalan, { foreignKey: "suratJalanId" });
+      this.hasMany(models.ujiLabMobil, {
+        foreignKey: "konfirmasiPenerimaanId",
+        as: "ujiLabMobils",
+      });
       this.belongsTo(models.pegawai, { foreignKey: "pegawaiId" });
       this.belongsTo(models.satuanVolume, { foreignKey: "satuanVolumeId" });
       this.belongsTo(models.userKPBPN, {

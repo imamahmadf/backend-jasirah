@@ -18,6 +18,7 @@ const {
   produksiSumur,
   pengisianTanki,
   tanki,
+  ujiLabMobil,
   BABongkar,
   BABongkarTanki,
   ujiLabK3S,
@@ -843,7 +844,10 @@ module.exports = {
         include: [
           {
             model: konfirmasiPenerimaan,
-            include: [{ model: pengisianTanki, attributes: ["id"] }],
+            include: [
+              { model: ujiLabMobil, as: "ujiLabMobils" },
+              { model: pengisianTanki, attributes: ["id"] },
+            ],
           },
         ],
         transaction,
@@ -897,6 +901,11 @@ module.exports = {
       for (const kp of konfirmasiList) {
         deleteKonfirmasiFoto(kp.foto);
         deleteKonfirmasiFoto(kp.fotoLab);
+        for (const uji of kp.ujiLabMobils || []) {
+          deleteKonfirmasiFoto(uji.fotoAtas);
+          deleteKonfirmasiFoto(uji.fotoTengah);
+          deleteKonfirmasiFoto(uji.fotoBawah);
+        }
       }
 
       try {
@@ -1280,6 +1289,7 @@ module.exports = {
       const result = await konfirmasiPenerimaan.findAll({
         where: { suratJalanId },
         include: [
+          { model: ujiLabMobil, as: "ujiLabMobils" },
           { model: pegawai },
           getUserKPBPNInclude("userPK"),
           getUserKPBPNInclude("userLab"),
@@ -1303,6 +1313,91 @@ module.exports = {
     } catch (err) {
       console.log(err);
       res.status(500).json({ error: err.message });
+    }
+  },
+
+  saveKonfirmasiKualitas: async (req, res) => {
+    const uploadedPhotos = {
+      fotoAtas: getUploadedKonfirmasiFile(req, "fotoAtas"),
+      fotoTengah: getUploadedKonfirmasiFile(req, "fotoTengah"),
+      fotoBawah: getUploadedKonfirmasiFile(req, "fotoBawah"),
+    };
+    const photoPaths = Object.fromEntries(
+      Object.entries(uploadedPhotos).map(([field, file]) => [
+        field,
+        buildKonfirmasiFotoPath(file),
+      ]),
+    );
+
+    if (
+      rejectPetugasKeamanan(
+        req,
+        res,
+        "Petugas Keamanan tidak dapat melakukan konfirmasi kualitas",
+      )
+    ) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return;
+    }
+
+    const konfirmasiPenerimaanId = parseInt(req.params.id, 10);
+    if (!konfirmasiPenerimaanId) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return res.status(400).json({
+        error: "ID konfirmasi penerimaan tidak valid",
+      });
+    }
+
+    const fields = ["hasilAtas", "hasilTengah", "hasilBawah", "sg", "api"];
+    const values = {};
+    for (const field of fields) {
+      const rawValue = String(req.body[field] ?? "")
+        .trim()
+        .replace(",", ".");
+      const value = Number(rawValue);
+      if (
+        !/^\d+(?:\.\d{1,2})?$/.test(rawValue) ||
+        !Number.isFinite(value) ||
+        value > 99999999.99
+      ) {
+        Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+        return res.status(400).json({
+          error: `${field} wajib diisi dengan angka maksimal 2 desimal`,
+        });
+      }
+      values[field] = value;
+    }
+
+    try {
+      const konfirmasi = await konfirmasiPenerimaan.findByPk(
+        konfirmasiPenerimaanId,
+      );
+      if (!konfirmasi) {
+        Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+        return res.status(404).json({
+          error: "Konfirmasi penerimaan tidak ditemukan",
+        });
+      }
+
+      const payload = {
+        ...values,
+        konfirmasiPenerimaanId,
+      };
+      for (const field of Object.keys(uploadedPhotos)) {
+        payload[field] = photoPaths[field];
+      }
+
+      const result = await ujiLabMobil.create(payload);
+
+      return res.status(200).json({
+        success: true,
+        message: "Konfirmasi kualitas berhasil disimpan",
+        result,
+      });
+    } catch (err) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      console.error("Gagal menyimpan konfirmasi kualitas:", err);
+      return res.status(500).json({ error: err.message });
     }
   },
 
@@ -1848,6 +1943,7 @@ module.exports = {
     try {
       const existing = await konfirmasiPenerimaan.findByPk(id, {
         include: [
+          { model: ujiLabMobil, as: "ujiLabMobils" },
           { model: pengisianTanki, attributes: ["id"] },
           {
             model: suratJalan,
@@ -1875,6 +1971,7 @@ module.exports = {
       const hapusTiba = String(req.body?.jenis || "").toLowerCase() === "tiba";
       const fotoLabLama = existing.fotoLab;
       const fotoKedatangan = existing.foto;
+      const fotoUjiLab = existing.ujiLabMobils || [];
       const nomorLama = existing.nomor;
 
       if (hapusTiba) {
@@ -1905,6 +2002,11 @@ module.exports = {
 
         deleteKonfirmasiFoto(fotoKedatangan);
         deleteKonfirmasiFoto(fotoLabLama);
+        for (const uji of fotoUjiLab) {
+          deleteKonfirmasiFoto(uji.fotoAtas);
+          deleteKonfirmasiFoto(uji.fotoTengah);
+          deleteKonfirmasiFoto(uji.fotoBawah);
+        }
 
         try {
           const io = req.app.get("socketio");
@@ -2379,6 +2481,11 @@ module.exports = {
         raw: true,
         transaction,
       });
+      const ujiLabFotoRows = await ujiLabMobil.findAll({
+        attributes: ["fotoAtas", "fotoTengah", "fotoBawah"],
+        raw: true,
+        transaction,
+      });
       const konfirmasiIds = konfirmasiRows.map((row) => row.id);
 
       if (konfirmasiIds.length) {
@@ -2405,6 +2512,12 @@ module.exports = {
       });
 
       await transaction.commit();
+
+      for (const row of ujiLabFotoRows) {
+        deleteKonfirmasiFoto(row.fotoAtas);
+        deleteKonfirmasiFoto(row.fotoTengah);
+        deleteKonfirmasiFoto(row.fotoBawah);
+      }
 
       try {
         const io = req.app.get("socketio");

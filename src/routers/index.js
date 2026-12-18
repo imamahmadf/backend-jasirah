@@ -55,7 +55,7 @@ const nomorSuratKPBPNRouter = require("./nomorSuratKPBPNRouter");
 const laporanKPBPNRouter = require("./laporanKPBPNRouter");
 const asetRouter = require("./asetRouter");
 const pengajuanBarjasKpbpnRouter = require("./pengajuanBarjasKpbpnRouter");
-
+const HRDtesRouter = require("./HRDtesRouter");
 module.exports = {
   perjalananRouter,
   pegawaiRouter,
@@ -114,4 +114,5 @@ module.exports = {
   laporanKPBPNRouter,
   asetRouter,
   pengajuanBarjasKpbpnRouter,
+  HRDtesRouter,
 };
