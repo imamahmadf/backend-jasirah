@@ -2485,6 +2485,128 @@ module.exports = {
     }
   },
 
+  editUkuranAkhirBABongkar: async (req, res) => {
+    const baId = Number(req.params.id);
+    const tankiPayload = req.body?.tanki;
+
+    if (!Number.isInteger(baId) || baId <= 0) {
+      return res.status(400).json({ message: "ID BA Bongkar tidak valid" });
+    }
+
+    if (!Array.isArray(tankiPayload) || tankiPayload.length === 0) {
+      return res
+        .status(400)
+        .json({ message: "Data ukuran akhir tanki wajib diisi" });
+    }
+
+    const parseUkuranAkhir = (value) => {
+      if (value === null || value === undefined) return null;
+      const normalized = String(value).trim().replace(",", ".");
+      return normalized ? Number(normalized) : null;
+    };
+
+    const ukuranAkhir = tankiPayload.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return {
+          tangkiId: null,
+          ukuranCairanAkhir: null,
+          ukuranAirAkhir: null,
+        };
+      }
+
+      const tangkiId = Number(item.tangkiId);
+      const ukuranCairanAkhir = parseUkuranAkhir(item.ukuranCairanAkhir);
+      const ukuranAirAkhir = parseUkuranAkhir(item.ukuranAirAkhir);
+
+      return { tangkiId, ukuranCairanAkhir, ukuranAirAkhir };
+    });
+
+    if (
+      ukuranAkhir.some(
+        (item) =>
+          !Number.isInteger(item.tangkiId) ||
+          item.tangkiId <= 0 ||
+          item.ukuranCairanAkhir === null ||
+          !Number.isFinite(item.ukuranCairanAkhir) ||
+          item.ukuranCairanAkhir < 0 ||
+          item.ukuranAirAkhir === null ||
+          !Number.isFinite(item.ukuranAirAkhir) ||
+          item.ukuranAirAkhir < 0,
+      )
+    ) {
+      return res.status(400).json({
+        message:
+          "Ukuran cairan akhir dan ukuran air akhir harus berupa angka nol atau lebih",
+      });
+    }
+
+    const tangkiIds = ukuranAkhir.map((item) => item.tangkiId);
+    if (new Set(tangkiIds).size !== tangkiIds.length) {
+      return res
+        .status(400)
+        .json({ message: "Data tanki ukuran akhir tidak boleh duplikat" });
+    }
+
+    const transaction = await sequelize.transaction();
+    let committed = false;
+
+    try {
+      const ba = await BABongkar.findByPk(baId, { transaction });
+      if (!ba) {
+        throw httpError(404, "BA Bongkar tidak ditemukan");
+      }
+
+      const details = await BABongkarTanki.findAll({
+        where: { BABongkarId: baId },
+        transaction,
+      });
+      const detailsByTangkiId = new Map(
+        details.map((detail) => [detail.tangkiId, detail]),
+      );
+      const tangkiTidakSesuai = tangkiIds.some(
+        (tangkiId) => !detailsByTangkiId.has(tangkiId),
+      );
+
+      if (tangkiTidakSesuai) {
+        throw httpError(400, "Tanki tidak terdaftar pada BA Bongkar ini");
+      }
+
+      for (const item of ukuranAkhir) {
+        await detailsByTangkiId.get(item.tangkiId).update(
+          {
+            ukuranCairanAkhir: item.ukuranCairanAkhir,
+            ukuranAirAkhir: item.ukuranAirAkhir,
+          },
+          { transaction },
+        );
+      }
+
+      await transaction.commit();
+      committed = true;
+
+      const io = req.app.get("socketio");
+      await notifyDashboardChange(io, {
+        type: "baBongkar:updated",
+        title: "Ukuran Akhir BA Bongkar Diperbarui",
+        description: `Ukuran akhir diperbarui untuk ${ukuranAkhir.length} tanki pada BA #${baId}`,
+        entity: "BABongkar",
+        entityId: baId,
+      });
+
+      return res.status(200).json({
+        message: "Ukuran akhir BA Bongkar berhasil disimpan",
+      });
+    } catch (err) {
+      if (!committed) {
+        await transaction.rollback();
+      }
+      console.error("Error menyimpan ukuran akhir BA Bongkar:", err);
+      return res.status(err.statusCode || 500).json({
+        message: err.message || "Gagal menyimpan ukuran akhir BA Bongkar",
+      });
+    }
+  },
+
   cetakBABongkar: async (req, res) => {
     try {
       const { BABongkarId } = req.body;

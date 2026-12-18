@@ -5,11 +5,9 @@ const indexName = "idx-ujiLabMobil-konfirmasiPenerimaanId";
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
-    await queryInterface.addIndex(
-      "ujiLabMobils",
-      ["konfirmasiPenerimaanId"],
-      { name: indexName },
-    );
+    await queryInterface.addIndex("ujiLabMobils", ["konfirmasiPenerimaanId"], {
+      name: indexName,
+    });
     await queryInterface.removeConstraint("ujiLabMobils", constraintName);
   },
 

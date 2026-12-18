@@ -13,6 +13,8 @@ module.exports = (sequelize, DataTypes) => {
       tangkiId: DataTypes.INTEGER,
       ukuranCairan: DataTypes.DECIMAL(10, 3),
       ukuranAir: DataTypes.DECIMAL(10, 3),
+      ukuranCairanAkhir: DataTypes.DECIMAL(10, 3),
+      ukuranAirAkhir: DataTypes.DECIMAL(10, 3),
     },
     {
       sequelize,
