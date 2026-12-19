@@ -166,20 +166,20 @@ const calcVolumeFromTinggi = (tinggi, panjang, lebar) => {
   return roundBarrelVolume(convertVolumeToBarrel(liter, "liter"));
 };
 
-const calcKeluarBarrel = (ukuranCairan, ukuranAir, factorTank) => {
+const calcKeluarBarrel = (ukuranCairan, ukuranCairanAkhir, factorTank) => {
   const cairan = parseDecimalInput(ukuranCairan);
-  const air = parseDecimalInput(ukuranAir);
+  const cairanAkhir = parseDecimalInput(ukuranCairanAkhir);
   const factor = parseFactorTank(factorTank);
   if (
     cairan === null ||
-    air === null ||
+    cairanAkhir === null ||
     factor === null ||
     Number.isNaN(factor) ||
     factor <= 0
   ) {
     return 0;
   }
-  return roundBarrelVolume((cairan - air) * factor);
+  return roundBarrelVolume((cairan - cairanAkhir) * factor);
 };
 
 const buildVolumeFields = (item) => {
@@ -507,9 +507,10 @@ const fetchRelatedMutasi = async ({ startDate, endDate, tankiIds }) => {
 
       const ukuranCairan = detail.ukuranCairan ?? ba.ukuranCairan;
       const ukuranAir = detail.ukuranAir ?? ba.ukuranAir;
+      const ukuranCairanAkhir = detail.ukuranCairanAkhir;
       const volumeKeluar = calcKeluarBarrel(
         ukuranCairan,
-        ukuranAir,
+        ukuranCairanAkhir,
         detail.tanki?.factorTank,
       );
       const ujiForTank = (ba.ujiLabK3S || []).find(
@@ -527,6 +528,7 @@ const fetchRelatedMutasi = async ({ startDate, endDate, tankiIds }) => {
         tanggal: ba.tanggal,
         ukuranCairan,
         ukuranAir,
+        ukuranCairanAkhir,
         volume: volumeKeluar,
         BSNW: ujiBsnw ?? bak3sBsnw,
         api: toNumberOrNull(ujiForTank?.api) ?? toNumberOrNull(ba.BAK3S?.api),
