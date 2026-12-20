@@ -232,6 +232,28 @@ const getUploadedKonfirmasiFile = (req, fieldName) =>
 const buildKonfirmasiFotoPath = (file) =>
   file ? `/konfirmasi-penerimaan/${file.filename}` : null;
 
+const kualitasFields = ["hasilAtas", "hasilTengah", "hasilBawah", "sg", "api"];
+const parseUjiLabMobilValues = (body) => {
+  const values = {};
+  for (const field of kualitasFields) {
+    const rawValue = String(body[field] ?? "")
+      .trim()
+      .replace(",", ".");
+    const value = Number(rawValue);
+    if (
+      !/^\d+(?:\.\d{1,2})?$/.test(rawValue) ||
+      !Number.isFinite(value) ||
+      value > 99999999.99
+    ) {
+      return {
+        error: `${field} wajib diisi dengan angka maksimal 2 desimal`,
+      };
+    }
+    values[field] = value;
+  }
+  return { values };
+};
+
 const konfirmasiDokumenInclude = [
   { model: satuanVolume },
   {
@@ -1131,6 +1153,64 @@ module.exports = {
     }
   },
 
+  ubahStatusTreatment: async (req, res) => {
+    if (
+      rejectPetugasKeamanan(
+        req,
+        res,
+        "Petugas Keamanan tidak dapat mengubah status surat jalan",
+      )
+    ) {
+      return;
+    }
+
+    const id = parseInt(req.params.id, 10);
+    if (!id) {
+      return res.status(400).json({ error: "ID surat jalan tidak valid" });
+    }
+
+    try {
+      const [updatedCount] = await suratJalan.update(
+        { statusSuratJalanId: 7 },
+        { where: { id, statusSuratJalanId: 3 } },
+      );
+
+      if (updatedCount === 0) {
+        const existing = await suratJalan.findByPk(id);
+        if (!existing) {
+          return res.status(404).json({ error: "Surat jalan tidak ditemukan" });
+        }
+        return res.status(400).json({
+          error: "Status surat jalan hanya dapat diubah ke TREATMENT dari TIBA",
+        });
+      }
+
+      try {
+        const io = req.app.get("socketio");
+        await notifyDashboardChange(io, {
+          type: "suratJalan:treatment",
+          title: "Surat Jalan Berstatus Treatment",
+          description: `Surat jalan #${id} berstatus TREATMENT`,
+          entity: "suratJalan",
+          entityId: id,
+        });
+      } catch (notifyErr) {
+        console.error(
+          "Gagal mengirim notifikasi perubahan status treatment:",
+          notifyErr,
+        );
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Status surat jalan berhasil diubah menjadi TREATMENT",
+      });
+    } catch (err) {
+      console.log(err);
+      return res.status(500).json({ error: err.message });
+    }
+  },
+
   batalSuratJalan: async (req, res) => {
     if (
       rejectPetugasKeamanan(
@@ -1348,25 +1428,12 @@ module.exports = {
       });
     }
 
-    const fields = ["hasilAtas", "hasilTengah", "hasilBawah", "sg", "api"];
-    const values = {};
-    for (const field of fields) {
-      const rawValue = String(req.body[field] ?? "")
-        .trim()
-        .replace(",", ".");
-      const value = Number(rawValue);
-      if (
-        !/^\d+(?:\.\d{1,2})?$/.test(rawValue) ||
-        !Number.isFinite(value) ||
-        value > 99999999.99
-      ) {
-        Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
-        return res.status(400).json({
-          error: `${field} wajib diisi dengan angka maksimal 2 desimal`,
-        });
-      }
-      values[field] = value;
+    const parsedValues = parseUjiLabMobilValues(req.body);
+    if (parsedValues.error) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return res.status(400).json({ error: parsedValues.error });
     }
+    const { values } = parsedValues;
 
     try {
       const konfirmasi = await konfirmasiPenerimaan.findByPk(
@@ -1397,6 +1464,117 @@ module.exports = {
     } catch (err) {
       Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
       console.error("Gagal menyimpan konfirmasi kualitas:", err);
+      return res.status(500).json({ error: err.message });
+    }
+  },
+
+  updateKonfirmasiKualitas: async (req, res) => {
+    const uploadedPhotos = {
+      fotoAtas: getUploadedKonfirmasiFile(req, "fotoAtas"),
+      fotoTengah: getUploadedKonfirmasiFile(req, "fotoTengah"),
+      fotoBawah: getUploadedKonfirmasiFile(req, "fotoBawah"),
+    };
+    const photoPaths = Object.fromEntries(
+      Object.entries(uploadedPhotos).map(([field, file]) => [
+        field,
+        buildKonfirmasiFotoPath(file),
+      ]),
+    );
+
+    if (
+      rejectPetugasKeamanan(
+        req,
+        res,
+        "Petugas Keamanan tidak dapat mengubah konfirmasi kualitas",
+      )
+    ) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return;
+    }
+
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return res.status(400).json({ error: "ID uji kualitas tidak valid" });
+    }
+
+    const parsedValues = parseUjiLabMobilValues(req.body);
+    if (parsedValues.error) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      return res.status(400).json({ error: parsedValues.error });
+    }
+
+    try {
+      const existing = await ujiLabMobil.findByPk(id);
+      if (!existing) {
+        Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+        return res
+          .status(404)
+          .json({ error: "Data uji kualitas tidak ditemukan" });
+      }
+
+      const payload = { ...parsedValues.values };
+      const oldPhotoPaths = [];
+      for (const field of Object.keys(uploadedPhotos)) {
+        if (uploadedPhotos[field]) {
+          payload[field] = photoPaths[field];
+          oldPhotoPaths.push(existing[field]);
+        }
+      }
+
+      const result = await existing.update(payload);
+      oldPhotoPaths.forEach(deleteKonfirmasiFoto);
+
+      return res.status(200).json({
+        success: true,
+        message: "Konfirmasi kualitas berhasil diperbarui",
+        result,
+      });
+    } catch (err) {
+      Object.values(photoPaths).forEach(deleteKonfirmasiFoto);
+      console.error("Gagal memperbarui konfirmasi kualitas:", err);
+      return res.status(500).json({ error: err.message });
+    }
+  },
+
+  deleteKonfirmasiKualitas: async (req, res) => {
+    if (
+      rejectPetugasKeamanan(
+        req,
+        res,
+        "Petugas Keamanan tidak dapat menghapus konfirmasi kualitas",
+      )
+    ) {
+      return;
+    }
+
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "ID uji kualitas tidak valid" });
+    }
+
+    try {
+      const existing = await ujiLabMobil.findByPk(id);
+      if (!existing) {
+        return res
+          .status(404)
+          .json({ error: "Data uji kualitas tidak ditemukan" });
+      }
+
+      const photos = [
+        existing.fotoAtas,
+        existing.fotoTengah,
+        existing.fotoBawah,
+      ];
+      await existing.destroy();
+      photos.forEach(deleteKonfirmasiFoto);
+
+      return res.status(200).json({
+        success: true,
+        message: "Data uji kualitas berhasil dihapus",
+      });
+    } catch (err) {
+      console.error("Gagal menghapus data uji kualitas:", err);
       return res.status(500).json({ error: err.message });
     }
   },
@@ -1652,10 +1830,10 @@ module.exports = {
         });
       }
 
-      if (isVolume && statusId !== 3) {
+      if (isVolume && ![3, 7].includes(statusId)) {
         return res.status(400).json({
           error:
-            "Konfirmasi volume hanya dapat dilakukan untuk surat jalan berstatus TIBA",
+            "Konfirmasi volume hanya dapat dilakukan untuk surat jalan berstatus TIBA atau TREATMENT",
         });
       }
 
@@ -1839,7 +2017,9 @@ module.exports = {
           {
             where: {
               id: existing.suratJalanId,
-              ...(isGabungan ? { statusSuratJalanId: 3 } : {}),
+              ...(isGabungan
+                ? { statusSuratJalanId: { [Op.in]: [3, 7] } }
+                : {}),
             },
             transaction,
           },

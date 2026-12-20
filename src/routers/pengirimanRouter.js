@@ -61,6 +61,15 @@ routers.post(
   pengirimanControllers.saveKonfirmasiKualitas,
 );
 routers.post(
+  "/edit/konfirmasi-kualitas/:id",
+  ujiLabMobilFotoUploader,
+  pengirimanControllers.updateKonfirmasiKualitas,
+);
+routers.post(
+  "/delete/konfirmasi-kualitas/:id",
+  pengirimanControllers.deleteKonfirmasiKualitas,
+);
+routers.post(
   "/delete/konfirmasi/:id",
   pengirimanControllers.deleteKonfirmasiPenerimaan,
 );
@@ -74,6 +83,7 @@ routers.post(
   pengirimanControllers.hapusProduksiSumur,
 );
 routers.post("/verifikasi/:id", pengirimanControllers.verifikasiSuratJalan);
+routers.post("/treatment/:id", pengirimanControllers.ubahStatusTreatment);
 routers.post("/batal/:id", pengirimanControllers.batalSuratJalan);
 routers.get("/admin/stats", pengirimanControllers.getAdminDataStats);
 routers.post(
