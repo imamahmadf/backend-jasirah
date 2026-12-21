@@ -452,6 +452,27 @@ module.exports = {
             separate: true,
             include: [{ model: satuanVolume, attributes: ["id", "satuan"] }],
           },
+          {
+            model: konfirmasiPenerimaan,
+            attributes: ["id"],
+            separate: true,
+            include: [
+              {
+                model: ujiLabMobil,
+                as: "ujiLabMobils",
+                attributes: [
+                  "id",
+                  "hasilAtas",
+                  "hasilTengah",
+                  "hasilBawah",
+                  "createdAt",
+                ],
+                separate: true,
+                limit: 1,
+                order: [["createdAt", "DESC"]],
+              },
+            ],
+          },
         ],
       });
 
