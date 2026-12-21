@@ -51,6 +51,7 @@ const {
 const { getActiveTemplateFilePath } = require("../utils/templateKPBPN");
 const { convertDocxToPdf } = require("../utils/docxToPdf");
 const { getRomanMonth } = require("../lib/perjalananHelpers");
+const { nomorUrutDariSuratJalan } = require("../utils/nomorBeritaAcara");
 const { sendMessage } = require("../services/waServices");
 const { notifyDashboardChange } = require("../services/dashboardKPBPNService");
 const { emitNotifikasiSuratJalanDraft } = require("./notifikasiControllers");
@@ -291,22 +292,6 @@ const nextNomorUrutSuratJalan = async (mitraId, asalMinyakId, transaction) => {
   return nomorUrut;
 };
 
-const nomorUrutDariSuratJalan = (nomorSuratJalan) => {
-  const bagian = String(nomorSuratJalan || "")
-    .trim()
-    .split("/")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  const kepala = bagian[0] || "";
-  const urut = kepala.match(/(\d{3})$/)?.[1];
-  if (!urut) return null;
-  return {
-    urut,
-    bulan: bagian.length >= 2 ? bagian[bagian.length - 2] : "",
-    tahun: bagian[bagian.length - 1] || "",
-  };
-};
-
 const assignNomorBeritaAcara = async (konfirmasiRow, transaction) => {
   if (konfirmasiRow?.nomor) return konfirmasiRow.nomor;
 
@@ -342,7 +327,7 @@ const assignNomorBeritaAcara = async (konfirmasiRow, transaction) => {
       throw new Error("Kode mitra tidak ditemukan untuk nomor berita acara");
     }
 
-    const pecahan = nomorUrutDariSuratJalan(surat.nomor);
+    const pecahan = nomorUrutDariSuratJalan(surat.nomor, surat.id);
     if (!pecahan) {
       throw new Error("Nomor urut tidak ditemukan pada nomor surat jalan");
     }
