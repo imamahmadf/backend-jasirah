@@ -28,7 +28,8 @@ module.exports = (sequelize, DataTypes) => {
     {
       sequelize,
       modelName: "sumberDana",
-    }
+    },
   );
   return sumberDana;
 };
+// tes
