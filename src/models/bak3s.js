@@ -21,6 +21,7 @@ module.exports = (sequelize, DataTypes) => {
       produksi: DataTypes.DECIMAL(10, 3),
       sg: DataTypes.DECIMAL(10, 3),
       userKPBPNId: DataTypes.INTEGER,
+      air: DataTypes.DECIMAL(10, 3),
     },
     {
       sequelize,

@@ -90,7 +90,14 @@ const fileUploader = ({
     }
   };
 
-  return multer({ storage: storageConfig, fileFilter });
+  return multer({
+    storage: storageConfig,
+    fileFilter,
+    limits: {
+      fileSize: 10 * 1024 * 1024,
+      files: 1,
+    },
+  });
 };
 
 module.exports = fileUploader;

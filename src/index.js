@@ -291,7 +291,26 @@ app.use((req, res, next) => {
 app.use((err, req, res, next) => {
   if (req.path.includes("/api/")) {
     console.error("Error : ", err.stack);
-    res.status(500).send("Error !");
+
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({
+        error: "Ukuran dokumen terlalu besar. Maksimal 10 MB.",
+      });
+    }
+
+    if (err.name === "MulterError") {
+      return res.status(400).json({
+        error: `Upload dokumen gagal: ${err.message}`,
+      });
+    }
+
+    if (typeof err.message === "string" && err.message.startsWith("Invalid file type")) {
+      return res.status(400).json({
+        error: "Format dokumen tidak didukung. Gunakan PDF, DOC, DOCX, JPG, atau PNG.",
+      });
+    }
+
+    return res.status(500).json({ error: "Terjadi kesalahan pada server." });
   } else {
     next();
   }

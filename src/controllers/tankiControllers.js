@@ -307,6 +307,7 @@ const parseBak3sPayload = (body) => {
   const BSNW = parseDecimalInput(body.BSNW);
   const produksi = parseDecimalInput(body.produksi);
   const sg = parseDecimalInput(body.sg);
+  const air = parseDecimalInput(body.air);
   const tanggal = parseBak3sTanggal(body.tanggal);
 
   if (
@@ -321,7 +322,7 @@ const parseBak3sPayload = (body) => {
     };
   }
 
-  return { tanggal, api, BSNW, produksi, sg };
+  return { tanggal, api, BSNW, produksi, sg, air };
 };
 
 const getLatestUjiLabForTanki = async (tangkiId, transaction) => {
@@ -1553,6 +1554,7 @@ module.exports = {
         BSNW: parsed.BSNW,
         produksi: parsed.produksi,
         sg: parsed.sg,
+        air: parsed.air,
         userKPBPNId: resolveUserKPBPNId(req),
       });
 
@@ -1602,6 +1604,7 @@ module.exports = {
           BSNW: parsed.BSNW,
           produksi: parsed.produksi,
           sg: parsed.sg,
+          air: parsed.air,
         },
         { where: { id } },
       );
