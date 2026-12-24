@@ -33,6 +33,7 @@ const fileUploader = ({
   fileTypes = [],
   fileType = null, // Support untuk fileType sebagai string (backward compatibility)
   prefix = "",
+  maxFiles = 1,
 } = {}) => {
   const uploadPath = path.join(__dirname, `../public/${destinationFolder}`);
 
@@ -95,7 +96,7 @@ const fileUploader = ({
     fileFilter,
     limits: {
       fileSize: 10 * 1024 * 1024,
-      files: 1,
+      files: maxFiles,
     },
   });
 };

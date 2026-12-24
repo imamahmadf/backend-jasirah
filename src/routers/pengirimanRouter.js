@@ -39,6 +39,7 @@ const ujiLabMobilFotoUploader = fileUploader({
   destinationFolder: "konfirmasi-penerimaan",
   fileType: "image",
   prefix: "FOTO-UJI-LAB-MOBIL",
+  maxFiles: 3,
 }).fields([
   { name: "fotoAtas", maxCount: 1 },
   { name: "fotoTengah", maxCount: 1 },
