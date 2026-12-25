@@ -1402,6 +1402,47 @@ module.exports = {
     }
   },
 
+  getUjiLabMobil: async (req, res) => {
+    try {
+      const result = await ujiLabMobil.findAll({
+        include: [
+          {
+            model: konfirmasiPenerimaan,
+            attributes: ["id", "nomor", "suratJalanId"],
+            include: [
+              {
+                model: suratJalan,
+                attributes: ["id", "nomor"],
+                include: [
+                  {
+                    model: transportir,
+                    attributes: ["id", "plat"],
+                  },
+                  {
+                    model: supir,
+                    attributes: ["id", "nama"],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        order: [
+          ["createdAt", "DESC"],
+          ["id", "DESC"],
+        ],
+      });
+
+      return res.status(200).json({
+        success: true,
+        result,
+      });
+    } catch (err) {
+      console.error("Gagal mengambil data uji lab mobil:", err);
+      return res.status(500).json({ error: err.message });
+    }
+  },
+
   saveKonfirmasiKualitas: async (req, res) => {
     const uploadedPhotos = {
       fotoAtas: getUploadedKonfirmasiFile(req, "fotoAtas"),

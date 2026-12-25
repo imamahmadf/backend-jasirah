@@ -18,6 +18,7 @@ routers.get(
   "/get/konfirmasi/:suratJalanId",
   pengirimanControllers.getKonfirmasiBySuratJalan,
 );
+routers.get("/get/uji-lab-mobil", pengirimanControllers.getUjiLabMobil);
 routers.get("/get/seed", pengirimanControllers.getSeed);
 routers.get("/get/cetak/:id", pengirimanControllers.cetakSuratJalan);
 routers.get(
