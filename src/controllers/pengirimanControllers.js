@@ -1301,6 +1301,18 @@ module.exports = {
     const limit = parseInt(req.query.limit, 10) || 20;
     const offset = limit * page;
     const search = String(req.query.search || "").trim();
+    const mitraId = parseInt(req.query.mitraId, 10);
+    const transportirId = parseInt(req.query.transportirId, 10);
+    const supirId = parseInt(req.query.supirId, 10);
+    const statusSuratJalanId = parseInt(req.query.statusSuratJalanId, 10);
+    const startDate = req.query.startDate;
+    const endDate = req.query.endDate;
+    const allowedSortBy = ["id", "tanggal", "nomor", "volume"];
+    const sortBy = allowedSortBy.includes(req.query.sortBy)
+      ? req.query.sortBy
+      : "tanggal";
+    const sortOrder =
+      String(req.query.sortOrder).toUpperCase() === "ASC" ? "ASC" : "DESC";
 
     const where = {};
     const include = [
@@ -1329,6 +1341,23 @@ module.exports = {
         { "$suratJalan.mitra.nama$": term },
       ];
     }
+    if (Number.isInteger(mitraId) && mitraId > 0) {
+      where["$suratJalan.mitraId$"] = mitraId;
+    }
+    if (Number.isInteger(transportirId) && transportirId > 0) {
+      where["$suratJalan.transportirId$"] = transportirId;
+    }
+    if (Number.isInteger(supirId) && supirId > 0) {
+      where["$suratJalan.supirId$"] = supirId;
+    }
+    if (Number.isInteger(statusSuratJalanId) && statusSuratJalanId > 0) {
+      where["$suratJalan.statusSuratJalanId$"] = statusSuratJalanId;
+    }
+    if (startDate || endDate) {
+      where.tanggal = {};
+      if (startDate) where.tanggal[Op.gte] = new Date(startDate);
+      if (endDate) where.tanggal[Op.lte] = new Date(`${endDate}T23:59:59.999`);
+    }
 
     try {
       const result = await konfirmasiPenerimaan.findAll({
@@ -1337,10 +1366,7 @@ module.exports = {
         limit,
         offset,
         subQuery: false,
-        order: [
-          ["tanggal", "DESC"],
-          ["id", "DESC"],
-        ],
+        order: [[sortBy, sortOrder], ["id", sortOrder]],
       });
 
       const totalRows = await konfirmasiPenerimaan.count({
@@ -2974,6 +3000,9 @@ module.exports = {
               },
               getUserKPBPNInclude("userPK"),
               getUserKPBPNInclude("userLab"),
+              getUserKPBPNInclude("userGouger"),
+              getUserKPBPNInclude("userOperator"),
+              { model: ujiLabMobil, as: "ujiLabMobils" },
               {
                 model: pengisianTanki,
                 through: { attributes: [] },
