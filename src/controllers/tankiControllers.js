@@ -1340,16 +1340,86 @@ module.exports = {
 
   getVolumeTankiTerbaru: async (req, res) => {
     try {
+      const { startDate, endDate } = req.query;
       const tankiList = await tanki.findAll({
         attributes: ["id"],
         order: [["id", "ASC"]],
       });
 
+      const measurementWhere = {};
+      if (startDate || endDate) {
+        measurementWhere.tanggal = {};
+        if (startDate) {
+          measurementWhere.tanggal[Op.gte] = new Date(startDate);
+        }
+        if (endDate) {
+          const end = new Date(endDate);
+          end.setHours(23, 59, 59, 999);
+          measurementWhere.tanggal[Op.lte] = end;
+        }
+      }
+
+      const { whereCondition: baWhere } = await buildBABongkarWhere({
+        startDate,
+        endDate,
+      });
+      const baList = await BABongkar.findAll({
+        where: baWhere,
+        attributes: ["id", "tanggal", "ukuranCairan"],
+        include: [
+          {
+            model: BABongkarTanki,
+            attributes: [
+              "tangkiId",
+              "ukuranCairan",
+              "ukuranCairanAkhir",
+            ],
+            include: [
+              {
+                model: tanki,
+                attributes: ["id", "factorTank"],
+              },
+            ],
+          },
+        ],
+        order: [["tanggal", "ASC"]],
+      });
+      const baByTanki = new Map();
+      for (const ba of baList) {
+        for (const detail of ba.BABongkarTankis || []) {
+          const ukuranCairan = parseDecimalInput(
+            detail.ukuranCairan ?? ba.ukuranCairan,
+          );
+          const ukuranCairanAkhir = parseDecimalInput(
+            detail.ukuranCairanAkhir,
+          );
+          const factorTank = parseFactorTank(detail.tanki?.factorTank);
+          const volumeKeluar =
+            ukuranCairan === null ||
+            ukuranCairanAkhir === null ||
+            factorTank === null ||
+            Number.isNaN(factorTank) ||
+            factorTank <= 0
+              ? 0
+              : roundBarrelVolume(
+                  (ukuranCairan - ukuranCairanAkhir) * factorTank,
+                );
+          const tankiId = detail.tangkiId ?? detail.tanki?.id;
+          if (!tankiId) continue;
+          if (!baByTanki.has(tankiId)) baByTanki.set(tankiId, []);
+          baByTanki.get(tankiId).push({
+            id: ba.id,
+            tanggal: ba.tanggal,
+            volume: volumeKeluar,
+          });
+        }
+      }
+
       const result = await Promise.all(
         tankiList.map(async ({ id: tankiId }) => {
           const [stockOpname, pengisian] = await Promise.all([
             stockOpnameTanki.findOne({
-              where: { tankiId },
+              where: { tankiId, ...measurementWhere },
               attributes: [
                 "id",
                 "tankiId",
@@ -1365,7 +1435,7 @@ module.exports = {
               ],
             }),
             pengisianTanki.findOne({
-              where: { tangkiId: tankiId },
+              where: { tangkiId: tankiId, ...measurementWhere },
               attributes: [
                 "id",
                 "tangkiId",
@@ -1388,6 +1458,7 @@ module.exports = {
             tankiId,
             stockOpname,
             pengisian,
+            baBongkar: baByTanki.get(tankiId) || [],
           };
         }),
       );
