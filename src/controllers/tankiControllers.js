@@ -1340,7 +1340,7 @@ module.exports = {
 
   getVolumeTankiTerbaru: async (req, res) => {
     try {
-      const { startDate, endDate } = req.query;
+      const { startDate, endDate, endTime } = req.query;
       const tankiList = await tanki.findAll({
         attributes: ["id"],
         order: [["id", "ASC"]],
@@ -1357,6 +1357,9 @@ module.exports = {
           end.setHours(23, 59, 59, 999);
           measurementWhere.tanggal[Op.lte] = end;
         }
+      }
+      if (endTime && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(endTime))) {
+        measurementWhere.jam = { [Op.lte]: String(endTime) };
       }
 
       const { whereCondition: baWhere } = await buildBABongkarWhere({

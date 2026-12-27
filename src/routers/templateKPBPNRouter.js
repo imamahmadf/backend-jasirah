@@ -9,6 +9,7 @@ const docxUploader = fileUploader({
   fileType:
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   prefix: "TEMPLATE-KPBPN",
+  maxFileSize: 20 * 1024 * 1024,
 });
 
 router.get("/get", templateKPBPNControllers.getAllTemplateKPBPN);

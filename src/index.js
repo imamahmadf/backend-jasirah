@@ -172,7 +172,8 @@ app.use(
   }),
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "20mb" }));
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
 app.use("/api", express.static(`${__dirname}/public`));
 
 // ===========================
@@ -294,7 +295,7 @@ app.use((err, req, res, next) => {
 
     if (err.code === "LIMIT_FILE_SIZE") {
       return res.status(413).json({
-        error: "Ukuran dokumen terlalu besar. Maksimal 10 MB.",
+        error: "Ukuran dokumen terlalu besar. Maksimal 20 MB.",
       });
     }
 
