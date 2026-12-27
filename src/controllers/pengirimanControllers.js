@@ -171,9 +171,7 @@ const simpanDimensiTransportirKosong = async (
   }
   if (!Object.keys(updateDimensi).length) return;
 
-  const panjangAkhir = Number(
-    updateDimensi.panjang ?? transportirData.panjang,
-  );
+  const panjangAkhir = Number(updateDimensi.panjang ?? transportirData.panjang);
   const lebarAkhir = Number(updateDimensi.lebar ?? transportirData.lebar);
   if (panjangAkhir > 0 && lebarAkhir > 0) {
     updateDimensi.factorTank = roundVolumeNumber(
@@ -228,7 +226,9 @@ const deleteKonfirmasiFoto = (relativePath) => {
 };
 
 const getUploadedKonfirmasiFile = (req, fieldName) =>
-  req.files?.[fieldName]?.[0] || (fieldName === "foto" ? req.file : null) || null;
+  req.files?.[fieldName]?.[0] ||
+  (fieldName === "foto" ? req.file : null) ||
+  null;
 
 const buildKonfirmasiFotoPath = (file) =>
   file ? `/konfirmasi-penerimaan/${file.filename}` : null;
@@ -345,14 +345,16 @@ const assignNomorBeritaAcara = async (konfirmasiRow, transaction) => {
           ? new Date().getFullYear()
           : tanggalSurat.getFullYear(),
       );
-    const nomor = `${pecahan.urut}/BAP/KPBPN-${surat.mitra.kode}/${bulan}/${tahun}`;
+    const nomor = `${pecahan.urut}/BAPM/KPBPN-${surat.mitra.kode}/${bulan}/${tahun}`;
 
     await locked.update({ nomor }, { transaction });
     konfirmasiRow.nomor = nomor;
     return nomor;
   };
 
-  return transaction ? assignNomor(transaction) : sequelize.transaction(assignNomor);
+  return transaction
+    ? assignNomor(transaction)
+    : sequelize.transaction(assignNomor);
 };
 
 module.exports = {
@@ -1028,8 +1030,7 @@ module.exports = {
         req,
       );
       const format = String(req.query.format || "pdf").toLowerCase();
-      const isDocx =
-        format === "docx" || format === "doc" || format === "word";
+      const isDocx = format === "docx" || format === "doc" || format === "word";
       const ext = isDocx ? "docx" : "pdf";
       const outputFileName = `${buildSuratJalanDownloadBaseName(result)}.${ext}`;
       const encodedFileName = encodeURIComponent(outputFileName);
@@ -1366,7 +1367,10 @@ module.exports = {
         limit,
         offset,
         subQuery: false,
-        order: [[sortBy, sortOrder], ["id", sortOrder]],
+        order: [
+          [sortBy, sortOrder],
+          ["id", sortOrder],
+        ],
       });
 
       const totalRows = await konfirmasiPenerimaan.count({
@@ -1694,8 +1698,7 @@ module.exports = {
       }
 
       const foto =
-        buildKonfirmasiFotoPath(getUploadedKonfirmasiFile(req, "foto")) ||
-        null;
+        buildKonfirmasiFotoPath(getUploadedKonfirmasiFile(req, "foto")) || null;
 
       const result = await konfirmasiPenerimaan.create({
         suratJalanId: parseInt(suratJalanId, 10),
@@ -1741,6 +1744,7 @@ module.exports = {
     const id = parseInt(req.params.id, 10);
     const {
       tanggal,
+      jamKedatangan: jamKedatanganInput,
       volume,
       volumeAir,
       volumeAkhir,
@@ -1762,6 +1766,10 @@ module.exports = {
     const isBongkar = isGabungan || tahapKonfirmasi === "bongkar";
     const isEditVolume = tahapKonfirmasi === "edit-volume";
     const isVolume = isGabungan || tahapKonfirmasi === "volume";
+    const jamKedatangan =
+      jamKedatanganInput === undefined
+        ? undefined
+        : toTimeString(jamKedatanganInput);
     const fotoBaru = buildKonfirmasiFotoPath(
       getUploadedKonfirmasiFile(req, "foto"),
     );
@@ -1830,8 +1838,7 @@ module.exports = {
       if (isVolume || isEditVolume) {
         const tinggiBelumDiisi =
           isVolume && (tinggiCairanValue === null || tinggiCairanValue <= 0);
-        const airTidakValid =
-          volumeAirValue !== null && volumeAirValue < 0;
+        const airTidakValid = volumeAirValue !== null && volumeAirValue < 0;
         const editBelumLengkap =
           isEditVolume &&
           (volumeValue === null ||
@@ -1853,6 +1860,7 @@ module.exports = {
         if (
           !tanggal ||
           (isGabungan && Number.isNaN(new Date(tanggal).getTime())) ||
+          (jamKedatanganInput && !jamKedatangan) ||
           apiValue === null ||
           bsnwValue === null ||
           sgValue === null
@@ -1999,7 +2007,8 @@ module.exports = {
       const volumeFields = {
         volume: volumeDrum,
         volumeAir: volumeAirTerisi ? volumeAirValue : null,
-        volumeAkhir: isBongkar && !isGabungan ? volumeAkhirValue : volumeAkhirSimpan,
+        volumeAkhir:
+          isBongkar && !isGabungan ? volumeAkhirValue : volumeAkhirSimpan,
         satuanVolumeId,
       };
 
@@ -2038,6 +2047,7 @@ module.exports = {
           ...(isGabungan
             ? { ...volumeFields, tinggiCairan: tinggiCairanValue }
             : {}),
+          ...(jamKedatangan ? { jamKedatangan } : {}),
           ...userPetugasFields,
           tanggal: new Date(tanggal),
           catatan: catatan || null,
@@ -2046,8 +2056,7 @@ module.exports = {
           SG: sgValue,
           foto,
           fotoLab,
-          userLabId:
-            resolveUserKPBPNId(req, "userLabId") ?? existing.userLabId,
+          userLabId: resolveUserKPBPNId(req, "userLabId") ?? existing.userLabId,
         };
       } else {
         updatePayload = {
@@ -2137,10 +2146,7 @@ module.exports = {
           entityId: id,
         });
       } catch (notifyErr) {
-        console.error(
-          "Gagal mengirim notifikasi edit konfirmasi:",
-          notifyErr,
-        );
+        console.error("Gagal mengirim notifikasi edit konfirmasi:", notifyErr);
       }
 
       return res.status(200).json({
@@ -2326,10 +2332,7 @@ module.exports = {
           entityId: id,
         });
       } catch (notifyErr) {
-        console.error(
-          "Gagal mengirim notifikasi hapus konfirmasi:",
-          notifyErr,
-        );
+        console.error("Gagal mengirim notifikasi hapus konfirmasi:", notifyErr);
       }
 
       return res.status(200).json({
@@ -2391,18 +2394,32 @@ module.exports = {
       }
 
       const docxBuffer = buildKonfirmasiPenerimaanDocx(record, templatePath);
-      const outputFileName = `${buildKonfirmasiPenerimaanDownloadBaseName(record)}.docx`;
+      const format = String(req.query.format || "docx").toLowerCase();
+      const isDocx = format === "docx" || format === "doc" || format === "word";
+      const outputFileName = `${buildKonfirmasiPenerimaanDownloadBaseName(record)}.${
+        isDocx ? "docx" : "pdf"
+      }`;
       const encodedFileName = encodeURIComponent(outputFileName);
 
-      res.setHeader(
-        "Content-Type",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      );
+      if (isDocx) {
+        res.setHeader(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        );
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${outputFileName}"; filename*=UTF-8''${encodedFileName}`,
+        );
+        return res.send(docxBuffer);
+      }
+
+      const pdfBuffer = await convertDocxToPdf(docxBuffer);
+      res.setHeader("Content-Type", "application/pdf");
       res.setHeader(
         "Content-Disposition",
         `attachment; filename="${outputFileName}"; filename*=UTF-8''${encodedFileName}`,
       );
-      return res.send(docxBuffer);
+      return res.send(pdfBuffer);
     } catch (err) {
       console.log(err);
       return res.status(500).json({ error: err.message });
@@ -2828,9 +2845,7 @@ module.exports = {
       });
       const pengisianIds = pengisianRows.map((row) => row.id);
       const baIds = [
-        ...new Set(
-          pengisianRows.map((row) => row.BABongkarId).filter(Boolean),
-        ),
+        ...new Set(pengisianRows.map((row) => row.BABongkarId).filter(Boolean)),
       ];
 
       if (pengisianIds.length) {
@@ -2939,7 +2954,10 @@ module.exports = {
           entity: "ujiLabK3S",
         });
       } catch (notifyErr) {
-        console.error("Gagal mengirim notifikasi hapus uji lab K3S:", notifyErr);
+        console.error(
+          "Gagal mengirim notifikasi hapus uji lab K3S:",
+          notifyErr,
+        );
       }
 
       return res.status(200).json({

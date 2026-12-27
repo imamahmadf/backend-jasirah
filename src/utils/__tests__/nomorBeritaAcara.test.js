@@ -9,6 +9,16 @@ describe("nomorUrutDariSuratJalan", () => {
     });
   });
 
+  it("keeps the full numeric sequence from a KPBPN surat jalan number", () => {
+    expect(
+      nomorUrutDariSuratJalan("10006/KPBPN-SEN/LOG/XII/2026", 42),
+    ).toEqual({
+      urut: "10006",
+      bulan: "XII",
+      tahun: "2026",
+    });
+  });
+
   it("uses the immutable surat jalan ID when its number was edited", () => {
     expect(nomorUrutDariSuratJalan("Nomor revisi", 42)).toEqual({
       urut: "042",

@@ -99,7 +99,7 @@ function buildKonfirmasiPenerimaanRenderData(record) {
   const transportir = suratJalan?.transportir;
   const satuan =
     record?.satuanVolume?.satuan || suratJalan?.satuanVolume?.satuan || "";
-  const tanggalDasar = record?.createdAt || record?.tanggal || new Date();
+  const tanggalDasar = record?.tanggal || record?.createdAt || new Date();
   const tanggalObj = new Date(tanggalDasar);
   const tanggalValid = !Number.isNaN(tanggalObj.getTime());
 
@@ -110,6 +110,10 @@ function buildKonfirmasiPenerimaanRenderData(record) {
   };
   const volume = toNumber(record?.volume);
   const volumeSuratJalan = toNumber(suratJalan?.volume);
+  const kapasitasMobil = withSatuan(
+    suratJalan?.volume,
+    suratJalan?.satuanVolume?.satuan,
+  );
   const satuanSuratJalan =
     suratJalan?.satuanVolume?.satuan || satuan || "barrel";
   const satuanSelisih = satuan || satuanSuratJalan;
@@ -133,10 +137,8 @@ function buildKonfirmasiPenerimaanRenderData(record) {
     plat: transportir?.plat || "-",
     namaSupir: suratJalan?.supir?.nama || "-",
     noSuratJalan: suratJalan?.nomor || "-",
-    KapasitasMobil: withSatuan(
-      suratJalan?.volume,
-      suratJalan?.satuanVolume?.satuan,
-    ),
+    kapasitasMobil,
+    KapasitasMobil: kapasitasMobil,
     ukuranTanki: formatUkuranTanki(transportir),
     volume: withSatuan(record?.volume, satuan),
     volumeAir: withSatuan(record?.volumeAir, satuan),

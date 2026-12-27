@@ -5,7 +5,7 @@ const nomorUrutDariSuratJalan = (nomorSuratJalan, suratJalanId) => {
     .map((item) => item.trim())
     .filter(Boolean);
   const kepala = bagian[0] || "";
-  const urut = kepala.match(/(\d{3})$/)?.[1];
+  const urut = kepala.match(/(\d+)$/)?.[1];
 
   if (urut) {
     return {
