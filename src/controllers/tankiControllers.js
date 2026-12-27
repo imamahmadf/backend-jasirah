@@ -1,5 +1,6 @@
 const {
   pengisianTanki,
+  stockOpnameTanki,
   suratJalan,
   mitra,
   supir,
@@ -1333,6 +1334,67 @@ module.exports = {
       });
     } catch (err) {
       console.log(err);
+      return res.status(500).json({ error: err.message });
+    }
+  },
+
+  getVolumeTankiTerbaru: async (req, res) => {
+    try {
+      const tankiList = await tanki.findAll({
+        attributes: ["id"],
+        order: [["id", "ASC"]],
+      });
+
+      const result = await Promise.all(
+        tankiList.map(async ({ id: tankiId }) => {
+          const [stockOpname, pengisian] = await Promise.all([
+            stockOpnameTanki.findOne({
+              where: { tankiId },
+              attributes: [
+                "id",
+                "tankiId",
+                "tinggiMinyak",
+                "tinggiAir",
+                "tanggal",
+                "jam",
+              ],
+              order: [
+                ["tanggal", "DESC"],
+                ["jam", "DESC"],
+                ["id", "DESC"],
+              ],
+            }),
+            pengisianTanki.findOne({
+              where: { tangkiId: tankiId },
+              attributes: [
+                "id",
+                "tangkiId",
+                "cairanAwal",
+                "airAwal",
+                "cairanAkhir",
+                "airAkhir",
+                "tanggal",
+                "jam",
+              ],
+              order: [
+                ["tanggal", "DESC"],
+                ["jam", "DESC"],
+                ["id", "DESC"],
+              ],
+            }),
+          ]);
+
+          return {
+            tankiId,
+            stockOpname,
+            pengisian,
+          };
+        }),
+      );
+
+      return res.status(200).json({ success: true, result });
+    } catch (err) {
+      console.error(err);
       return res.status(500).json({ error: err.message });
     }
   },

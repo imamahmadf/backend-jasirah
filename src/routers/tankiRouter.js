@@ -6,6 +6,7 @@ const routers = express.Router();
 routers.get("/get", tankiControllers.getAllPengisianTanki);
 routers.get("/get/ba-bongkar", tankiControllers.getAllBABongkar);
 routers.get("/get/tanki", tankiControllers.getAllTanki);
+routers.get("/get/volume-terbaru", tankiControllers.getVolumeTankiTerbaru);
 routers.get(
   "/get/konfirmasi-penerimaan",
   tankiControllers.getKonfirmasiPenerimaan,
