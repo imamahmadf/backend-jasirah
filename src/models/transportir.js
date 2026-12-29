@@ -27,6 +27,7 @@ module.exports = (sequelize, DataTypes) => {
       factorTank: DataTypes.DECIMAL(10, 3),
       jenisTransportirId: DataTypes.INTEGER,
       satuanVolumeId: DataTypes.INTEGER,
+      prioritas: DataTypes.INTEGER,
     },
     {
       sequelize,

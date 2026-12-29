@@ -109,6 +109,7 @@ module.exports = {
         lebar,
         tinggi,
         factorTank,
+        prioritas,
       } = req.body;
       const filePath = "transportir";
       let foto = null;
@@ -127,6 +128,7 @@ module.exports = {
         lebar: parseDecimalInput(lebar),
         tinggi: parseDecimalInput(tinggi),
         factorTank: parseDecimalInput(factorTank),
+        prioritas: Number(prioritas) === 1 ? 1 : 0,
       });
 
       const io = req.app.get("socketio");
@@ -147,7 +149,7 @@ module.exports = {
 
   addSupir: async (req, res) => {
     try {
-      const { nama, nik } = req.body;
+      const { nama, nik, prioritas } = req.body;
       const filePath = "supir";
       const { ktp: ktpFile, foto: fotoFile } = req.files || {};
 
@@ -166,6 +168,7 @@ module.exports = {
         nik,
         ktp,
         foto,
+        prioritas: Number(prioritas) === 1 ? 1 : 0,
       });
 
       const io = req.app.get("socketio");
@@ -296,6 +299,7 @@ module.exports = {
         lebar,
         tinggi,
         factorTank,
+        prioritas,
       } = req.body;
 
       const existing = await transportir.findByPk(id);
@@ -320,6 +324,7 @@ module.exports = {
           lebar: parseDecimalInput(lebar),
           tinggi: parseDecimalInput(tinggi),
           factorTank: parseDecimalInput(factorTank),
+          prioritas: Number(prioritas) === 1 ? 1 : 0,
         },
         { where: { id } },
       );
@@ -381,7 +386,7 @@ module.exports = {
   editSupir: async (req, res) => {
     try {
       const { id } = req.params;
-      const { nama, nik } = req.body;
+      const { nama, nik, prioritas } = req.body;
 
       const existing = await supir.findByPk(id);
       if (!existing) {
@@ -407,6 +412,7 @@ module.exports = {
           nik,
           ktp,
           foto,
+          prioritas: Number(prioritas) === 1 ? 1 : 0,
         },
         { where: { id } },
       );
