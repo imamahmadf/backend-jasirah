@@ -64,6 +64,10 @@ routers.post(
   "/post/produksi-sumur-k3s",
   tankiControllers.saveProduksiSumurK3S,
 );
+routers.post(
+  "/delete/produksi-sumur-k3s/:BAK3SId",
+  tankiControllers.hapusProduksiSumurK3S,
+);
 routers.post("/post", tankiControllers.postPengisianTanki);
 routers.post("/edit/:id", tankiControllers.editPengisianTanki);
 routers.post("/delete/:id", tankiControllers.deletePengisianTanki);
