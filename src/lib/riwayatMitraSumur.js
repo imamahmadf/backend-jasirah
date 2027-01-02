@@ -165,13 +165,27 @@ const sumurIdsUntukPeriodeMitra = async (entri, options = {}) => {
   return [...sumurIds];
 };
 
-const muatRiwayatSumur = async (sumurIds) => {
+const muatRiwayatSumur = async (sumurIds, options = {}) => {
   const ids = normalizeIds(sumurIds);
   const map = new Map();
   if (!ids.length) return map;
 
+  const where = { sumurMinyakId: ids };
+  if (options.dari || options.sampai) {
+    const batasAwal = options.dari ? mulaiHariWita(options.dari) : null;
+    const batasAkhir = options.sampai
+      ? new Date(mulaiHariWita(options.sampai).getTime() + SATU_HARI_MS)
+      : null;
+
+    if (batasAkhir) where.mulai = { [Op.lt]: batasAkhir };
+    if (batasAwal) {
+      where[Op.or] = [{ selesai: null }, { selesai: { [Op.gt]: batasAwal } }];
+    }
+  }
+
   const rows = await riwayatMitraSumur.findAll({
-    where: { sumurMinyakId: ids },
+    attributes: ["sumurMinyakId", "mitraId", "mulai", "selesai"],
+    where,
     include: [{ model: mitra, attributes: ["id", "nama"] }],
     order: [["mulai", "ASC"]],
   });

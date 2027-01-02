@@ -31,7 +31,6 @@ const {
   sumurIdsUntukPeriodeMitra,
   muatRiwayatSumur,
   tempelMitraDariEntri,
-  tempelMitraHistoris,
 } = require("../lib/riwayatMitraSumur");
 const jwt = require("jsonwebtoken");
 const PizZip = require("pizzip");
@@ -120,6 +119,12 @@ const getUserKPBPNInclude = (as) => ({
   model: userKPBPN,
   ...(as ? { as } : {}),
   attributes: ["id", "nama", "namaPengguna", "profilePic"],
+});
+
+const userNamaInclude = (as) => ({
+  model: userKPBPN,
+  ...(as ? { as } : {}),
+  attributes: ["id", "nama"],
 });
 
 const pengisianIncludeForBA = [
@@ -539,18 +544,19 @@ const collectDefaultProduksiFromSumber = (records, targetSatuanName) => {
 };
 
 const bak3sPengisianInclude = [
-  { model: tanki, attributes: ["id", "kode", "factorTank"] },
-  { model: satuanVolume },
+  { model: satuanVolume, attributes: ["id", "satuan"] },
   {
     model: konfirmasiPenerimaan,
+    attributes: ["id", "suratJalanId"],
     through: { attributes: [] },
+    separate: true,
     include: [
       {
         model: suratJalan,
-        attributes: ["id", "nomor", "mitraId", "satuanVolumeId", "volume"],
+        attributes: ["id", "mitraId", "satuanVolumeId", "volume", "tanggal"],
         include: [
           { model: mitra, attributes: ["id", "nama"] },
-          { model: satuanVolume },
+          { model: satuanVolume, attributes: ["id", "satuan"] },
         ],
       },
     ],
@@ -558,25 +564,60 @@ const bak3sPengisianInclude = [
 ];
 
 const bak3sDetailPengisianInclude = [
-  {
-    model: tanki,
-    attributes: ["id", "kode", "kapasitas", "satuanVolumeId", "factorTank"],
-    include: [{ model: satuanVolume }],
-  },
-  { model: satuanVolume },
+  { model: tanki, attributes: ["id", "kode", "factorTank"] },
+  { model: satuanVolume, attributes: ["id", "satuan"] },
   {
     model: konfirmasiPenerimaan,
+    attributes: [
+      "id",
+      "nomor",
+      "suratJalanId",
+      "tanggal",
+      "jamKedatangan",
+      "volume",
+      "tinggiCairan",
+      "volumeAir",
+      "volumeAkhir",
+      "SG",
+      "satuanVolumeId",
+      "catatan",
+      "api",
+      "BSNW",
+    ],
     through: { attributes: [] },
+    separate: true,
     include: [
-      { model: ujiLabMobil, as: "ujiLabMobils" },
-      getUserKPBPNInclude("userPK"),
-      getUserKPBPNInclude("userLab"),
-      { model: satuanVolume },
+      {
+        model: ujiLabMobil,
+        as: "ujiLabMobils",
+        attributes: [
+          "id",
+          "hasilAtas",
+          "hasilTengah",
+          "hasilBawah",
+          "sg",
+          "api",
+          "createdAt",
+          "konfirmasiPenerimaanId",
+        ],
+        separate: true,
+      },
+      userNamaInclude("userPK"),
+      userNamaInclude("userLab"),
+      { model: satuanVolume, attributes: ["id", "satuan"] },
       {
         model: suratJalan,
+        attributes: [
+          "id",
+          "nomor",
+          "tanggal",
+          "volume",
+          "mitraId",
+          "satuanVolumeId",
+        ],
         include: [
           { model: mitra, attributes: ["id", "nama"] },
-          { model: satuanVolume },
+          { model: satuanVolume, attributes: ["id", "satuan"] },
           { model: transportir, attributes: ["id", "plat"] },
           { model: supir, attributes: ["id", "nama"] },
           { model: statusSuratJalan, attributes: ["id", "status"] },
@@ -604,6 +645,18 @@ const entriMitraDariBA = (ba) => {
   }
 
   return entri;
+};
+
+const opsiRiwayatDariEntri = (entri) => {
+  const times = (entri || [])
+    .map((item) => new Date(item?.tanggal).getTime())
+    .filter((time) => Number.isFinite(time));
+  if (!times.length) return undefined;
+
+  return {
+    dari: new Date(Math.min(...times)),
+    sampai: new Date(Math.max(...times)),
+  };
 };
 
 const collectRelatedMitraFromBA = (ba) => {
@@ -645,12 +698,18 @@ const collectRelatedMitraFromBA = (ba) => {
 
 const loadBAK3SForProduksi = async (BAK3SId) => {
   return BAK3S.findByPk(BAK3SId, {
+    attributes: ["id", "BABongkarId", "tanggal", "produksi"],
     include: [
-      getUserKPBPNInclude(),
       {
         model: BABongkar,
+        attributes: ["id", "tanggal"],
         include: [
-          { model: pengisianTanki, include: bak3sPengisianInclude },
+          {
+            model: pengisianTanki,
+            attributes: ["id", "BABongkarId", "tanggal", "satuanVolumeId"],
+            separate: true,
+            include: bak3sPengisianInclude,
+          },
         ],
       },
     ],
@@ -1811,25 +1870,43 @@ module.exports = {
 
     try {
       const result = await BAK3S.findByPk(id, {
+        attributes: [
+          "id",
+          "BABongkarId",
+          "userKPBPNId",
+          "tanggal",
+          "dokumen",
+          "api",
+          "BSNW",
+          "produksi",
+          "sg",
+          "air",
+        ],
         include: [
-          getUserKPBPNInclude(),
-          {
-            model: produksiSumurK3S,
-            as: "produksiSumurK3S",
-            include: [
-              {
-                model: sumurMinyak,
-                include: [{ model: mitra, attributes: ["id", "nama"] }],
-              },
-              { model: satuanVolume },
-            ],
-          },
+          userNamaInclude(),
           {
             model: BABongkar,
+            attributes: [
+              "id",
+              "tanggal",
+              "ukuranCairan",
+              "ukuranAir",
+              "userKPBPNId",
+            ],
             include: [
-              getUserKPBPNInclude(),
+              userNamaInclude(),
               {
                 model: BABongkarTanki,
+                attributes: [
+                  "id",
+                  "BABongkarId",
+                  "tangkiId",
+                  "ukuranCairan",
+                  "ukuranAir",
+                  "ukuranCairanAkhir",
+                  "ukuranAirAkhir",
+                ],
+                separate: true,
                 include: [
                   { model: tanki, attributes: ["id", "kode", "factorTank"] },
                 ],
@@ -1837,14 +1914,45 @@ module.exports = {
               {
                 model: ujiLabK3S,
                 as: "ujiLabK3S",
+                attributes: [
+                  "id",
+                  "tangkiId",
+                  "tanggal",
+                  "api",
+                  "BSNW",
+                  "suhu",
+                  "sg",
+                  "kualitas",
+                  "BABongkarId",
+                ],
+                separate: true,
                 include: [{ model: tanki, attributes: ["id", "kode"] }],
               },
-              { model: pengisianTanki, include: bak3sDetailPengisianInclude },
+              {
+                model: pengisianTanki,
+                attributes: [
+                  "id",
+                  "BABongkarId",
+                  "tangkiId",
+                  "tanggal",
+                  "jam",
+                  "nomorSurat",
+                  "gross",
+                  "net",
+                  "kandunganAir",
+                  "BSW",
+                  "penampilanVisual",
+                  "warna",
+                  "flowMeter",
+                  "saksi",
+                  "catatan",
+                  "satuanVolumeId",
+                ],
+                separate: true,
+                include: bak3sDetailPengisianInclude,
+              },
             ],
           },
-        ],
-        order: [
-          [{ model: produksiSumurK3S, as: "produksiSumurK3S" }, "id", "ASC"],
         ],
       });
 
@@ -1852,21 +1960,10 @@ module.exports = {
         return res.status(404).json({ error: "BAK3S tidak ditemukan" });
       }
 
-      const plain = result.get({ plain: true });
-      const produksiRows = plain.produksiSumurK3S || [];
-      const riwayatMap = await muatRiwayatSumur(
-        produksiRows.map((row) => row.sumurMinyakId),
-      );
-      plain.produksiSumurK3S = produksiRows.map((row) => ({
-        ...row,
-        sumurMinyak: tempelMitraHistoris(
-          row.sumurMinyak,
-          row.tanggal,
-          riwayatMap,
-        ),
-      }));
-
-      return res.status(200).json({ success: true, result: plain });
+      return res.status(200).json({
+        success: true,
+        result: result.get({ plain: true }),
+      });
     } catch (err) {
       console.log(err);
       return res.status(500).json({ error: err.message });
@@ -1893,30 +1990,26 @@ module.exports = {
         await Promise.all([
           sumurIdsUntukPeriodeMitra(periodeMitra, { termasukHariMulai: true }),
           produksiSumurK3S.findAll({
+            attributes: ["sumurMinyakId", "produksi", "satuanVolumeId"],
             where: { BAK3SId },
-            include: [
-              {
-                model: sumurMinyak,
-                include: [{ model: mitra, attributes: ["id", "nama"] }],
-              },
-              { model: satuanVolume },
-            ],
             order: [["id", "ASC"]],
           }),
-          satuanVolume.findAll({ order: [["satuan", "ASC"]] }),
+          satuanVolume.findAll({
+            attributes: ["id", "satuan"],
+            order: [["satuan", "ASC"]],
+          }),
           suratJalanIds.length
             ? produksiSumur.findAll({
+                attributes: [
+                  "sumurMinyakId",
+                  "produksi",
+                  "satuanVolumeId",
+                  "suratJalanId",
+                ],
                 where: { suratJalanId: suratJalanIds },
                 include: [
-                  { model: satuanVolume },
-                  {
-                    model: sumurMinyak,
-                    include: [{ model: mitra, attributes: ["id", "nama"] }],
-                  },
-                  {
-                    model: suratJalan,
-                    attributes: ["id", "nomor", "tanggal", "volume"],
-                  },
+                  { model: satuanVolume, attributes: ["id", "satuan"] },
+                  { model: suratJalan, attributes: ["id", "nomor"] },
                 ],
                 order: [["id", "ASC"]],
               })
@@ -1930,14 +2023,24 @@ module.exports = {
           ...resultProduksiSumber.map((row) => row.sumurMinyakId),
         ]),
       ];
-      const riwayatMap = await muatRiwayatSumur(sumurIds);
-      const sumurRows = sumurIds.length
-        ? await sumurMinyak.findAll({
-            where: { id: sumurIds },
-            include: [{ model: mitra, attributes: ["id", "nama"] }],
-            order: [["nama", "ASC"]],
-          })
-        : [];
+      const [riwayatMap, sumurRows] = await Promise.all([
+        muatRiwayatSumur(sumurIds, opsiRiwayatDariEntri(periodeMitra)),
+        sumurIds.length
+          ? sumurMinyak.findAll({
+              attributes: [
+                "id",
+                "nama",
+                "nomor",
+                "mitraId",
+                "longitude",
+                "latitude",
+              ],
+              where: { id: sumurIds },
+              include: [{ model: mitra, attributes: ["id", "nama"] }],
+              order: [["nama", "ASC"]],
+            })
+          : [],
+      ]);
       const resultSumurMinyak = sumurRows.map((row) =>
         tempelMitraDariEntri(row.get({ plain: true }), periodeMitra, riwayatMap),
       );
@@ -1967,14 +2070,26 @@ module.exports = {
 
       return res.status(200).json({
         success: true,
-        BAK3S: bak3sData,
         relatedMitra: related.relatedMitra,
         defaultSatuanVolumeId,
         defaultSatuanName,
         defaultProduksi,
-        resultProduksiSumber,
+        resultProduksiSumber: resultProduksiSumber.map((row) => {
+          const plain = row.get({ plain: true });
+          return {
+            sumurMinyakId: plain.sumurMinyakId,
+            suratJalanId: plain.suratJalanId,
+            suratJalan: plain.suratJalan
+              ? { id: plain.suratJalan.id, nomor: plain.suratJalan.nomor }
+              : null,
+          };
+        }),
         resultSumurMinyak,
-        resultProduksi,
+        resultProduksi: resultProduksi.map((row) => ({
+          sumurMinyakId: row.sumurMinyakId,
+          produksi: row.produksi,
+          satuanVolumeId: row.satuanVolumeId,
+        })),
         resultSatuanVolume,
       });
     } catch (err) {
