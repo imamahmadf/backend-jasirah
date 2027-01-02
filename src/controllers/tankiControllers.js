@@ -193,6 +193,29 @@ const httpError = (statusCode, message) => {
   return error;
 };
 
+const buildNomorBAST = ({ template, nomorUrut, tanggal, kpPertama }) => {
+  const mitraData = kpPertama?.suratJalan?.mitra;
+  if (!mitraData?.jenisMitra?.kode || !mitraData.kode) {
+    throw httpError(
+      400,
+      "Kode jenis mitra atau kode mitra tidak ditemukan",
+    );
+  }
+
+  const tanggalNomor =
+    tanggal ||
+    kpPertama?.tanggal ||
+    kpPertama?.suratJalan?.tanggal ||
+    new Date();
+  const kodeMitra = `${mitraData.jenisMitra.kode}-${mitraData.kode}`;
+
+  return template
+    .replace("NOMOR", String(nomorUrut))
+    .replace("BULAN", getRomanMonth(new Date(tanggalNomor)))
+    .replace("TAHUN", "2026")
+    .replace("KODE", kodeMitra);
+};
+
 const generateNomorBAST = async ({
   pengisianId,
   tanggal,
@@ -208,13 +231,6 @@ const generateNomorBAST = async ({
       "Data mitra tidak ditemukan untuk generate nomor BAST",
     );
   }
-  if (!mitraData.jenisMitra?.kode || !mitraData.kode) {
-    throw httpError(
-      400,
-      "Kode jenis mitra atau kode mitra tidak ditemukan",
-    );
-  }
-
   const dbNoBAST = await nomorSuratKPBPN.findOne({
     where: { id: 2 },
     transaction,
@@ -236,19 +252,13 @@ const generateNomorBAST = async ({
     );
   }
 
-  const tanggalNomor =
-    tanggal ||
-    kpPertama?.tanggal ||
-    kpPertama?.suratJalan?.tanggal ||
-    new Date();
-
-  const kodeMitra = `${mitraData.jenisMitra.kode}-${mitraData.kode}`;
   const nomorUrut = (parseInt(lockedMitra.nomorUrut, 10) || 0) + 1;
-  const nomorBAST = dbNoBAST.nomor
-    .replace("NOMOR", nomorUrut.toString())
-    .replace("BULAN", getRomanMonth(new Date(tanggalNomor)))
-    .replace("TAHUN", "2026")
-    .replace("KODE", kodeMitra);
+  const nomorBAST = buildNomorBAST({
+    template: dbNoBAST.nomor,
+    nomorUrut,
+    tanggal,
+    kpPertama,
+  });
 
   await lockedMitra.update({ nomorUrut }, { transaction });
   await pengisianTanki.update(
@@ -1589,6 +1599,86 @@ module.exports = {
     } catch (err) {
       console.log(err);
       return res.status(500).json({ error: err.message });
+    }
+  },
+
+  getCalonNomorBAST: async (req, res) => {
+    const konfirmasiIds = parseKonfirmasiIds(
+      String(req.query.ids || "").split(","),
+    );
+    if (!konfirmasiIds.length) {
+      return res.status(400).json({
+        message: "Konfirmasi penerimaan wajib dipilih untuk membuat BAST",
+      });
+    }
+
+    try {
+      const validKonfirmasi = await konfirmasiPenerimaan.findAll({
+        where: { id: { [Op.in]: konfirmasiIds } },
+        include: [
+          {
+            model: suratJalan,
+            required: true,
+            where: { statusSuratJalanId: 5 },
+            include: [
+              {
+                model: mitra,
+                include: [{ model: jenisMitra }],
+              },
+            ],
+          },
+        ],
+      });
+
+      if (validKonfirmasi.length !== konfirmasiIds.length) {
+        return res.status(400).json({
+          message:
+            "Hanya konfirmasi surat jalan berstatus BONGKAR yang dapat digunakan untuk pengisian tanki",
+        });
+      }
+
+      const orderedKonfirmasi = konfirmasiIds
+        .map((id) => validKonfirmasi.find((item) => item.id === id))
+        .filter(Boolean);
+      const kpPertama = orderedKonfirmasi[0];
+      const mitraData = kpPertama?.suratJalan?.mitra;
+
+      if (!mitraData?.id) {
+        throw httpError(
+          400,
+          "Data mitra tidak ditemukan untuk generate nomor BAST",
+        );
+      }
+
+      const [dbNoBAST, dbMitra] = await Promise.all([
+        nomorSuratKPBPN.findOne({ where: { id: 2 } }),
+        mitra.findByPk(mitraData.id),
+      ]);
+
+      if (!dbNoBAST?.nomor) {
+        throw httpError(500, "Template nomor surat BAST tidak ditemukan");
+      }
+      if (!dbMitra) {
+        throw httpError(
+          400,
+          "Data mitra tidak ditemukan untuk generate nomor BAST",
+        );
+      }
+
+      const nomorUrut = (parseInt(dbMitra.nomorUrut, 10) || 0) + 1;
+      const nomorSurat = buildNomorBAST({
+        template: dbNoBAST.nomor,
+        nomorUrut,
+        tanggal: req.query.tanggal,
+        kpPertama,
+      });
+
+      return res.status(200).json({ success: true, nomorSurat });
+    } catch (err) {
+      console.error(err);
+      return res.status(err.statusCode || 500).json({
+        message: err.message || err,
+      });
     }
   },
 

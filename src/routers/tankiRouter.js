@@ -11,6 +11,7 @@ routers.get(
   "/get/konfirmasi-penerimaan",
   tankiControllers.getKonfirmasiPenerimaan,
 );
+routers.get("/get/calon-nomor-bast", tankiControllers.getCalonNomorBAST);
 routers.get("/get/uji-lab", tankiControllers.getUjiLabK3S);
 routers.post(
   "/post/uji-lab",
