@@ -181,6 +181,9 @@ const mapPerubahanVolumeBak3s = (plain) => {
   const nomorBAST = [];
   const mitraNama = [];
   const tankiKode = [];
+  const seenKonfirmasiIds = new Set();
+  let totalBsnwVolume = 0;
+  let totalBsnwSedimen = 0;
 
   tankiDetails.forEach((detail) => {
     if (detail.tanki?.kode) tankiKode.push(detail.tanki.kode);
@@ -195,6 +198,23 @@ const mapPerubahanVolumeBak3s = (plain) => {
 
     (pt.konfirmasiPenerimaans || []).forEach((kp) => {
       const sj = kp.suratJalan;
+      const bsnw = toNumber(kp.BSNW);
+      const volumeBsnw = toNumber(kp.volume) ?? toNumber(sj?.volume);
+      if (
+        kp.id &&
+        !seenKonfirmasiIds.has(kp.id) &&
+        bsnw !== null &&
+        volumeBsnw !== null
+      ) {
+        seenKonfirmasiIds.add(kp.id);
+        const satuanBsnw =
+          sj?.satuanVolume?.satuan || pt.satuanVolume?.satuan || "Barrel";
+        const volumeBarrel = convertVolumeToBarrel(volumeBsnw, satuanBsnw);
+        if (volumeBarrel > 0) {
+          totalBsnwVolume += volumeBarrel;
+          totalBsnwSedimen += volumeBarrel * (bsnw / 100);
+        }
+      }
       if (sj?.id && !suratJalanMap.has(sj.id)) {
         suratJalanMap.set(
           sj.id,
@@ -223,6 +243,12 @@ const mapPerubahanVolumeBak3s = (plain) => {
   const volumeBak3s = roundVolume(toNumber(plain.produksi));
   const acuanGross =
     volumeKonfirmasi !== null ? volumeKonfirmasi : volumeSuratJalan;
+  const roundedBsnwVolume = roundVolume(totalBsnwVolume);
+  const roundedBsnwSedimen = roundVolume(totalBsnwSedimen);
+  const bsnwGabungan =
+    roundedBsnwVolume > 0
+      ? roundVolume((roundedBsnwSedimen / roundedBsnwVolume) * 100, 3)
+      : null;
 
   return {
     id: plain.id,
@@ -241,6 +267,7 @@ const mapPerubahanVolumeBak3s = (plain) => {
     volumeAir,
     volumeNett,
     volumeBak3s,
+    BSNWGabungan: bsnwGabungan,
     selisihKonfirmasi: selisihBarrel(volumeKonfirmasi, volumeSuratJalan),
     persenKonfirmasi: persenPerubahan(volumeKonfirmasi, volumeSuratJalan),
     selisihGross: selisihBarrel(volumeGross, acuanGross),

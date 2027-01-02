@@ -13,6 +13,7 @@ const {
   BABongkar,
   BABongkarTanki,
   ujiLabK3S,
+  ujiLabMobil,
   BAK3S,
   produksiSumur,
   produksiSumurK3S,
@@ -567,6 +568,7 @@ const bak3sDetailPengisianInclude = [
     model: konfirmasiPenerimaan,
     through: { attributes: [] },
     include: [
+      { model: ujiLabMobil, as: "ujiLabMobils" },
       getUserKPBPNInclude("userPK"),
       getUserKPBPNInclude("userLab"),
       { model: satuanVolume },
