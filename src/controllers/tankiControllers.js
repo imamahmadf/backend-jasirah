@@ -549,7 +549,6 @@ const bak3sPengisianInclude = [
     model: konfirmasiPenerimaan,
     attributes: ["id", "suratJalanId"],
     through: { attributes: [] },
-    separate: true,
     include: [
       {
         model: suratJalan,
@@ -585,7 +584,6 @@ const bak3sDetailPengisianInclude = [
       "BSNW",
     ],
     through: { attributes: [] },
-    separate: true,
     include: [
       {
         model: ujiLabMobil,
@@ -600,7 +598,6 @@ const bak3sDetailPengisianInclude = [
           "createdAt",
           "konfirmasiPenerimaanId",
         ],
-        separate: true,
       },
       userNamaInclude("userPK"),
       userNamaInclude("userLab"),
@@ -707,7 +704,6 @@ const loadBAK3SForProduksi = async (BAK3SId) => {
           {
             model: pengisianTanki,
             attributes: ["id", "BABongkarId", "tanggal", "satuanVolumeId"],
-            separate: true,
             include: bak3sPengisianInclude,
           },
         ],
@@ -1906,7 +1902,6 @@ module.exports = {
                   "ukuranCairanAkhir",
                   "ukuranAirAkhir",
                 ],
-                separate: true,
                 include: [
                   { model: tanki, attributes: ["id", "kode", "factorTank"] },
                 ],
@@ -1925,7 +1920,6 @@ module.exports = {
                   "kualitas",
                   "BABongkarId",
                 ],
-                separate: true,
                 include: [{ model: tanki, attributes: ["id", "kode"] }],
               },
               {
@@ -1948,7 +1942,6 @@ module.exports = {
                   "catatan",
                   "satuanVolumeId",
                 ],
-                separate: true,
                 include: bak3sDetailPengisianInclude,
               },
             ],
